@@ -58,7 +58,10 @@
   - Stop: `master`에 안 올린 커밋이 있으면 턴을 못 끝낸다. 커밋 안 된 변경은 경고만 한다.
   - `.github/workflows/merge-to-master.yml`은 그래도 새어 나간 `claude/**`·`ccr-*` push를 `master`에 합치고
     세 검증을 통과하면 push한 뒤 브랜치를 지우는 안전망이다. 충돌·실패하면 `master`는 그대로고 브랜치가 남는다.
-  - 클라우드 세션은 원격 브랜치를 지울 수 없다(git 프록시 403) — 남은 브랜치는 GitHub의 Branches 화면에서 지운다.
+  - `.github/workflows/branch-cleanup.yml`은 `master`에 이미 다 들어간 `claude/**`·`ccr-*` 브랜치를 지운다
+    (`master` push마다 · 매일 · 수동). 이름을 직접 붙인 브랜치와 머지 안 된 커밋이 있는 브랜치는 남긴다.
+  - 클라우드 세션은 원격 브랜치를 지울 수 없다(git 프록시 403) — 위 워크플로가 못 지우는 브랜치는
+    GitHub의 Branches 화면에서 지운다.
 
 ## Context routing
 

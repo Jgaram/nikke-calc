@@ -1,0 +1,60 @@
+name: branch-cleanup
+
+# 세션이 자동으로 만든 브랜치(claude/** · ccr-*) 가운데 master에 이미 다 들어간 것을 지운다.
+# merge-to-master.yml은 자기가 합친 브랜치만 그 자리에서 지우므로, 그 워크플로가 생기기 전에 남은 것이나
+# 어떤 이유로 지우지 못한 것은 여기서 치운다. 클라우드 세션은 원격 브랜치를 지울 수 없다(git 프록시 403).
+#
+# 지우지 않는 것:
+# - 이름을 직접 붙인 브랜치(위 두 패턴 밖) — 사람이 명시적으로 만든 것이다.
+# - master에 안 들어간 커밋이 하나라도 있는 브랜치 — 작업을 잃지 않게 남기고 로그에 적는다.
+#
+# master에 push될 때마다, 매일 한 번, 그리고 Actions 화면에서 손으로 돌릴 수 있다.
+
+on:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MAIN: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: master에 다 들어간 세션 브랜치 지우기
+        run: |
+          git fetch -q --prune origin "+refs/heads/*:refs/remotes/origin/*"
+          main_sha=$(git rev-parse "origin/$MAIN")
+
+          git for-each-ref --format='%(refname:strip=3) %(objectname)' refs/remotes/origin \
+            | while read -r branch sha; do
+                case "$branch" in
+                  claude/*|ccr-*) ;;
+                  *) continue ;;
+                esac
+                if git merge-base --is-ancestor "$sha" "$main_sha"; then
+                  # 확인한 커밋을 아직 가리킬 때만 지운다 — 그 사이 새 push가 있으면 남긴다.
+                  if git push -q origin --delete --force-with-lease="refs/heads/$branch:$sha" "$branch"; then
+                    echo "::notice::Deleted $branch (already in $MAIN)"
+                  else
+                    echo "::notice::Left $branch in place: it moved during this run."
+                  fi
+                else
+                  echo "::warning::Kept $branch: it has commits that are not in $MAIN."
+                fi
+              done
