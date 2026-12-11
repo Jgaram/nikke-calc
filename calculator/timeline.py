@@ -4142,7 +4142,13 @@ def _register_instant_handlers(bm, char_states: dict[str, "CharState"], burst_ct
         # 최대 체력이 아니다(docs/PARSING.md `heal_hp_pct`). 아군 전체 힐도 모두 같은 양을 받는다.
         target_names = _resolve_targets(eff, caster)
         hp = bm.state["hp"]
-        caster_based = eff.get("scaling") == "max_hp"
+        _sc = eff.get("scaling")
+        _scs = _sc if isinstance(_sc, list) else ([_sc] if _sc else [])
+        caster_based = "max_hp" in _scs
+        # `stack_count`가 함께 오면 회복량에 참조 상태의 중첩 수를 곱한다 — 원문
+        # 「시전자의 최종 최대 체력 비례 N% X [상태] 수 회복」(브래디 : 산타 슈톨렌 `초록맛`)
+        if "stack_count" in _scs:
+            val *= bm.ref_count(caster, eff.get("scaling_ref", "")) or 0
         for name in target_names:
             base_hp = bm.state["base_stats"].get(name, {}).get("hp", 0.0)
             max_hp = bm.effective_max_hp(name)

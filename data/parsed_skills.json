@@ -49147,5 +49147,640 @@
       },
       "duration": 35.0
     }
+  ],
+  "키리 : 블라인드 루돌프": [
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "흐릿한 시야",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "crit_rate_fixed",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 1,
+      "fixed_value": 15.0,
+      "duration": -1
+    },
+    {
+      "source": "스킬1",
+      "type": "instant",
+      "name": "목표 확인했어요",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "흐릿한 시야",
+      "note": "「타겟 등장 시」 = battle_start 1회(GAMEPLAY §condition · 로산나 `온 더 렘 3` 선례). 같은 battle_start의 `흐릿한 시야`(배열 앞) 직후에 돈다 — 흐릿한 시야는 0초"
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "선명한 시야",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "crit_rate_fixed",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 1,
+      "fixed_value": 30.0,
+      "duration": -1,
+      "note": "같은 상태를 풀버스트 종료·부활 clause에서도 부여한다 — 이름을 중복시킨다(PARSING §Step 7 예외). `self_state:`·`event:선명한 시야`·`remove_named_buff`가 참조"
+    },
+    {
+      "source": "스킬1",
+      "type": "instant",
+      "name": "목표 확인했어요 2",
+      "trigger": {
+        "timing": [
+          "full_burst_end",
+          "event:self_revive"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "흐릿한 시야",
+      "note": "「전장에 타겟이 있다면」은 조건으로 적지 않는다 — 고정 시간 sim에서 보스(타겟)는 늘 전장에 있다(PARSING-CHARS 예외)"
+    },
+    {
+      "source": "스킬1",
+      "type": "instant",
+      "name": "목표 확인했어요 3",
+      "trigger": {
+        "timing": [
+          "full_burst_end",
+          "event:self_revive"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "더욱 선명한 시야"
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "선명한 시야",
+      "trigger": {
+        "timing": [
+          "full_burst_end",
+          "event:self_revive"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "crit_rate_fixed",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 1,
+      "fixed_value": 30.0,
+      "duration": -1,
+      "note": "battle_start 부여와 같은 상태(이름 중복 예외)"
+    },
+    {
+      "source": "스킬1",
+      "type": "damage",
+      "name": "목표 확인했어요 4",
+      "trigger": {
+        "timing": [
+          "hit_count:100"
+        ],
+        "condition": [
+          "self_state:흐릿한 시야"
+        ]
+      },
+      "target": "enemies_random:1",
+      "stat": "damage",
+      "values": {
+        "1": 100.0,
+        "2": 111.11,
+        "3": 122.22,
+        "4": 133.33,
+        "5": 144.44,
+        "6": 155.56,
+        "7": 166.67,
+        "8": 177.78,
+        "9": 188.89,
+        "10": 200.0
+      }
+    },
+    {
+      "source": "스킬1",
+      "type": "damage",
+      "name": "목표 확인했어요 5",
+      "trigger": {
+        "timing": [
+          "hit_count:100"
+        ],
+        "condition": [
+          "not_self_state:흐릿한 시야"
+        ]
+      },
+      "target": "enemies_nearest:1",
+      "stat": "damage",
+      "values": {
+        "1": 100.0,
+        "2": 111.11,
+        "3": 122.22,
+        "4": 133.33,
+        "5": 144.44,
+        "6": 155.56,
+        "7": 166.67,
+        "8": 177.78,
+        "9": 188.89,
+        "10": 200.0
+      }
+    },
+    {
+      "source": "스킬2",
+      "type": "buff",
+      "name": "이렇게 묶어도 되나요?",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "atk_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "1": 21.0,
+        "2": 23.33,
+        "3": 25.67,
+        "4": 28.0,
+        "5": 30.33,
+        "6": 32.67,
+        "7": 35.0,
+        "8": 37.33,
+        "9": 39.67,
+        "10": 42.0
+      },
+      "duration": -1
+    },
+    {
+      "source": "스킬2",
+      "type": "buff",
+      "name": "이렇게 묶어도 되나요? 2",
+      "trigger": {
+        "timing": [
+          "event:선명한 시야"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "element_bonus_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "1": 33.0,
+        "2": 36.67,
+        "3": 40.33,
+        "4": 44.0,
+        "5": 47.67,
+        "6": 51.33,
+        "7": 55.0,
+        "8": 58.67,
+        "9": 62.33,
+        "10": 66.0
+      },
+      "duration": -1
+    },
+    {
+      "source": "스킬3",
+      "type": "buff",
+      "name": "제가 길을 밝힐게요!",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "atk_dmg_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "1": 35.0,
+        "2": 38.89,
+        "3": 42.78,
+        "4": 46.67,
+        "5": 50.56,
+        "6": 54.44,
+        "7": 58.33,
+        "8": 62.22,
+        "9": 66.11,
+        "10": 70.0
+      },
+      "duration": 10.0
+    },
+    {
+      "source": "스킬3",
+      "type": "buff",
+      "name": "더욱 선명한 시야",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": [
+          "self_state:선명한 시야"
+        ]
+      },
+      "target": "self",
+      "stat": "crit_rate_fixed",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 1,
+      "fixed_value": 100.0,
+      "duration": -1,
+      "note": "원문은 [선명한 시야 삭제] → [더욱 선명한 시야] 순이지만 둘 다 `self_state:선명한 시야` 게이트라 삭제를 뒤에 둔다 — 삭제가 먼저면 이 항목의 조건이 거짓이 된다(PARSING §Step 7 담체 규칙과 같은 사정)"
+    },
+    {
+      "source": "스킬3",
+      "type": "instant",
+      "name": "제가 길을 밝힐게요! 2",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": [
+          "self_state:선명한 시야"
+        ]
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "선명한 시야"
+    },
+    {
+      "source": "스킬3",
+      "type": "damage",
+      "name": "제가 길을 밝힐게요! 3",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "all_enemies",
+      "stat": "burst_damage",
+      "values": {
+        "1": 250.0,
+        "2": 277.78,
+        "3": 305.56,
+        "4": 333.33,
+        "5": 361.11,
+        "6": 388.89,
+        "7": 416.67,
+        "8": 444.44,
+        "9": 472.22,
+        "10": 500.0
+      }
+    },
+    {
+      "source": "스킬3",
+      "type": "damage",
+      "name": "제가 길을 밝힐게요! 4",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": [
+          "self_state:더욱 선명한 시야"
+        ]
+      },
+      "target": "enemies_nearest:1",
+      "stat": "damage:10",
+      "values": {
+        "1": 100.0,
+        "2": 111.11,
+        "3": 122.22,
+        "4": 133.33,
+        "5": 144.44,
+        "6": 155.56,
+        "7": 166.67,
+        "8": 177.78,
+        "9": 188.89,
+        "10": 200.0
+      },
+      "note": "`[10회 연속 공격]` — 단일 대상 10타. `:N` suffix(1트리거당 N회)로 적는다(PARSING §Step 4)"
+    }
+  ],
+  "브래디 : 산타 슈톨렌": [
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "선물(러블리 프레젠트)",
+      "trigger": {
+        "timing": [
+          "battle_start",
+          "full_burst_end"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "element_bonus_pct",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 5,
+      "values": {
+        "1": 5.5,
+        "2": 6.0,
+        "3": 6.5,
+        "4": 7.0,
+        "5": 7.5,
+        "6": 8.0,
+        "7": 8.5,
+        "8": 9.0,
+        "9": 9.5,
+        "10": 10.0
+      },
+      "duration": -1,
+      "stack_count_by": "allies_hp_above:50",
+      "note": "[테이스팅 타임] 효과 1 — 「체력이 50% 이상인 아군 니케 수 만큼」 중첩을 얹는다(`stack_count_by`). 0명이면 부여하지 않는다"
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "선물(힐링 프레젠트)",
+      "trigger": {
+        "timing": [
+          "battle_start",
+          "full_burst_end"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "lifesteal_pct",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 5,
+      "fixed_value": 2.12,
+      "duration": -1,
+      "stack_count_by": "allies_hp_below:50",
+      "note": "[테이스팅 타임] 효과 2 — 「체력이 50% 이상이 아닌 아군 니케 수 만큼」. 보스 공격 패턴이 없으면 0명이라 무발동"
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "빨간맛",
+      "trigger": {
+        "timing": [
+          "full_burst_start"
+        ],
+        "condition": [
+          "self_state:선물(러블리 프레젠트)"
+        ]
+      },
+      "target": "all_allies",
+      "stat": "atk_caster_based_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "1": 2.44,
+        "2": 2.71,
+        "3": 2.98,
+        "4": 3.25,
+        "5": 3.52,
+        "6": 3.8,
+        "7": 4.07,
+        "8": 4.34,
+        "9": 4.61,
+        "10": 4.88
+      },
+      "duration": 10.0,
+      "scaling": "stack_count",
+      "scaling_ref": "선물(러블리 프레젠트)",
+      "note": "「자신이 선물 상태라면」은 효과마다 해당 선물 상태로 적는다 — 곱하는 중첩이 0이면 어차피 0이라 결과가 같다. 중첩은 부여 시점에 고정(_capture_scaling_stack) — 같은 프레임 뒤에서 선물이 삭제된다"
+    },
+    {
+      "source": "스킬1",
+      "type": "instant",
+      "name": "초록맛",
+      "trigger": {
+        "timing": [
+          "full_burst_start"
+        ],
+        "condition": [
+          "self_state:선물(힐링 프레젠트)"
+        ]
+      },
+      "target": "all_allies",
+      "stat": "heal_hp_pct",
+      "values": {
+        "1": 6.39,
+        "2": 6.88,
+        "3": 7.37,
+        "4": 7.86,
+        "5": 8.35,
+        "6": 8.84,
+        "7": 9.34,
+        "8": 9.83,
+        "9": 10.32,
+        "10": 10.81
+      },
+      "scaling": [
+        "max_hp",
+        "stack_count"
+      ],
+      "scaling_ref": "선물(힐링 프레젠트)"
+    },
+    {
+      "source": "스킬1",
+      "type": "instant",
+      "name": "메리 딜리버리",
+      "trigger": {
+        "timing": [
+          "full_burst_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "선물(러블리 프레젠트)"
+    },
+    {
+      "source": "스킬1",
+      "type": "instant",
+      "name": "메리 딜리버리 2",
+      "trigger": {
+        "timing": [
+          "full_burst_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "선물(힐링 프레젠트)"
+    },
+    {
+      "source": "스킬2",
+      "type": "buff",
+      "name": "미라클 딜리버리",
+      "trigger": {
+        "timing": [
+          "charge_hold:0.5"
+        ],
+        "condition": [
+          "self_state:선물(힐링 프레젠트)"
+        ]
+      },
+      "target": "all_allies",
+      "stat": "undying",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "duration": 2.0,
+      "max_trigger": 1
+    },
+    {
+      "source": "스킬2",
+      "type": "buff",
+      "name": "진저 브래드 쿠키",
+      "trigger": {
+        "timing": [
+          "burst_enter:2"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "atk_dmg_pct",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 10,
+      "values": {
+        "1": 5.5,
+        "2": 6.0,
+        "3": 6.5,
+        "4": 7.0,
+        "5": 7.5,
+        "6": 8.0,
+        "7": 8.5,
+        "8": 9.0,
+        "9": 9.5,
+        "10": 10.0
+      },
+      "duration": 25.0
+    },
+    {
+      "source": "스킬2",
+      "type": "instant",
+      "name": "미라클 딜리버리 2",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": [
+          "self_stack_above:진저 브래드 쿠키:10"
+        ]
+      },
+      "target": "all_allies",
+      "stat": "burst_reentry",
+      "fixed_value": 2.0
+    },
+    {
+      "source": "스킬2",
+      "type": "buff",
+      "name": "미라클 딜리버리 3",
+      "trigger": {
+        "timing": [
+          "burst_enter:2"
+        ],
+        "condition": []
+      },
+      "target": "allies_code:풍압",
+      "stat": "element_bonus_pct",
+      "polarity": "beneficial",
+      "max_stack": 4,
+      "values": {
+        "1": 5.0,
+        "2": 5.56,
+        "3": 6.11,
+        "4": 6.67,
+        "5": 7.22,
+        "6": 7.78,
+        "7": 8.33,
+        "8": 8.89,
+        "9": 9.44,
+        "10": 10.0
+      },
+      "duration": 25.0
+    },
+    {
+      "source": "스킬3",
+      "type": "buff",
+      "name": "스위트 프레젠트",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "atk_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "1": 35.45,
+        "2": 38.18,
+        "3": 40.91,
+        "4": 43.64,
+        "5": 46.36,
+        "6": 49.09,
+        "7": 51.82,
+        "8": 54.55,
+        "9": 57.27,
+        "10": 60.0
+      },
+      "duration": 10.0
+    },
+    {
+      "source": "스킬3",
+      "type": "damage",
+      "name": "스위트 프레젠트 2",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "all_enemies",
+      "stat": "bonus_damage",
+      "values": {
+        "1": 550.0,
+        "2": 611.11,
+        "3": 672.22,
+        "4": 733.33,
+        "5": 794.44,
+        "6": 855.56,
+        "7": 916.67,
+        "8": 977.78,
+        "9": 1038.89,
+        "10": 1100.0
+      },
+      "scaling": "stack_count",
+      "scaling_ref": "진저 브래드 쿠키"
+    },
+    {
+      "source": "스킬3",
+      "type": "instant",
+      "name": "스위트 프레젠트 3",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "remove_named_buff",
+      "target_effect": "진저 브래드 쿠키"
+    }
   ]
 }

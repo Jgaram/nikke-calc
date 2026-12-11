@@ -158,6 +158,7 @@ print(json.dumps(data['캐릭터명'], ensure_ascii=False, indent=2))
 | `duration_scaling` | 선택 | buff | 지속시간의 산정 기준. 지금은 `"stack_count"` 하나다 — 원문 `[N초 X [상태명] 횟수만큼 유지]`처럼 **지속시간이 다른 상태의 중첩 수에 비례**할 때 쓴다. `duration`에 **1중첩 분량**(N)을 적고 이 필드와 `duration_scaling_ref`를 함께 둔다. 값에 곱하는 `scaling: "stack_count"`와 직교한다 — 한 효과에 둘 다 붙을 수 있다 (레이블 `상상 실연`) |
 | `duration_scaling_ref` | 선택 | buff | `duration_scaling: "stack_count"` 사용 시 기준이 되는 버프/스택/게이지의 `name`. `scaling_ref`와 달리 **생략할 수 없다** — 자기 자신의 중첩으로 자기 수명을 정하는 문형이 로스터에 없다 |
 | `copy_from` | ✅* | buff | **복제 stat(`atk_copy`·`hp_copy`) 전용 필수 필드.** *어느 캐릭터의 스탯을 읽는가*를 5절 target 키 문법으로 적는다(예: `"allies_top_atk:1"` · `"allies_top_hp:1"`). `target`(버프를 **받는** 쪽)과 별개 축이다 — 복제 문형은 대개 `자신에게`라 둘이 다르다. `target_effect`가 효과를 가리키듯 이 필드는 **캐릭터**를 가리킨다. 길티 `빌려 갈게에….`, 신 `센텐스 엔딩스`, 퀀시 `새로운 루트` |
+| `stack_count_by` | 선택 | buff | 원문 「**[조건] 아군 니케 수 만큼** 자신에게 [X] [최대 N개]」 — 한 번에 걸리는 중첩 수가 조건을 만족하는 아군(시전자 포함, 살아 있는 스쿼드원) 수다. 값은 `allies_hp_above:N`(체력 N% 이상) · `allies_hp_below:N`(「체력이 N% 이상이 **아닌**」 = N% 미만). 0명이면 부여하지 않는다. `[최대 N개]`는 `max_stack`, 대상은 「자신에게」 그대로 `self`다 (브래디 : 산타 슈톨렌 `선물(러블리 프레젠트)`·`선물(힐링 프레젠트)`) |
 
 ---
 
@@ -201,8 +202,10 @@ template에 timing 키워드 없으면:
 | `최대 장탄 재장전 완료 시 삭제` | 직전 효과에 `"duration": -1` 기록. 추가로 `event:full_reload` timing의 `remove_named_buff` instant 항목을 별도 생성 (target_effect = 직전 효과의 name) |
 | `N초 간격` | 해당 clause 직전 효과 항목의 `tick_interval`로 기록 |
 | `최대 N회` | 해당 clause 직전 효과 항목의 `max_stack`으로 기록 — **`max_trigger`가 아니다.** `[상태명] [최대 N회] [지속]`처럼 **몇 번 쌓였는지가 뒤 효과에 읽히는** 카운터 문형이고, `max_trigger`로 읽으면 그 카운터가 생기지 않는다(레이블 `망상 파괴` — 뒤따르는 `[1초 X 망상 파괴 횟수만큼 유지]`가 읽을 대상이 없어진다). 발동 횟수 상한은 `[전투 중 N회 발동]`·`[N회 발동]`이 따로 있다 |
+| `최대 N개` | 중첩 상태(`[상태명 : …] [최대 N개]`)면 직전 효과의 `max_stack`. 게이지(`[… N 충전] [최대 N개]`)면 §7-16 `gauge_max`다 (브래디 : 산타 슈톨렌 `선물`·`진저 브래드 쿠키` ↔ 미하라 : 본딩 체인 `포획 사슬`) |
 | `N중첩` | 해당 clause 직전 효과 항목의 `max_stack`으로 기록. **직전 항목이 `dot_damage`면 `"scaling": "stack_count"`도 함께 적는다** — `[N 중첩]` DoT는 인스턴스가 병존하므로(`GAMEPLAY.md` §버프 스택) 틱 대미지가 중첩만큼 곱해져야 하는데, 엔진은 그 표시가 있을 때만 곱한다(`timeline.py`). 빠뜨리면 중첩은 쌓이는데 대미지는 1중첩에 머물며 로그에도 흔적이 없다 (레이븐 `쇼크웨이브`가 그랬다 — 총딜 −208%). `runner/doclint.py` 검사 J가 강제한다 |
 | `N회 순차 공격` | 해당 clause 직전 효과 항목의 `stat`을 `"sequential_damage:N"` 형태로 갱신 |
+| `N회 연속 공격` | 해당 clause 직전 damage 항목의 `stat`에 `:N` suffix(1트리거당 N회 — 아래 `N회 발동`과 같은 표기). **`sequential_damage`가 아니다** — 「순차 공격」은 무작위 적들에게 나눠 때리는 문형이고, 「연속 공격」은 앞 대상 표기(「조준선에 가장 가까운 적 1기에게」 등)를 그대로 N번 때린다 (키리 : 블라인드 루돌프 `제가 길을 밝힐게요! 4` → `damage:10`) |
 | `[게이지명/스택명] 갯수만큼 공격` / `[게이지명/스택명] 수만큼 공격` | "순차 공격" 문구 없이 게이지/스택 수에 비례한 공격 횟수. 직전 damage 항목에 `"scaling": "stack_count"`, `"scaling_ref": "게이지명/스택명"` 추가. target은 `"enemies_random"` (무작위 배분) 또는 원문 그대로. |
 | `N회 발동` | 해당 clause 직전 효과 항목이 damage type이면 stat을 `"stat_base:N"` 형태로 갱신 (예: `bonus_damage` → `bonus_damage:5`). damage 외 type이면 `max_trigger`로 기록 |
 | `전투 중 N회 발동` | 해당 clause 직전 효과 항목의 `max_trigger`로 기록 |
@@ -306,7 +309,7 @@ template에 timing 키워드 없으면:
   > 항목만 참조에서 빠져 — 부여는 되는데 해제가 안 되는 식으로 — 조용히 어긋난다.
   > 해당 항목에 `note`로 의도를 남기고 `PARSING-CHARS.md`에 예외로 적는다.
   > 현재 이 형태: 마나 `매터 시그마`, 레이븐 `급소 공략`, 로산나 `은신`·`광기`,
-  > 스노우 화이트 : 헤비암즈 `어나더 화이트 차지시간고정`.
+  > 스노우 화이트 : 헤비암즈 `어나더 화이트 차지시간고정`, 키리 : 블라인드 루돌프 `선명한 시야`.
   >
   > **엔진은 이런 항목을 한 상태로 다룬다** — 같은 stat을 같은 대상에게 거는 두 항목은 겹쳐 떠도 병존하지 않고
   > 뒤의 것이 앞의 것을 갱신한다(`GAMEPLAY.md` §버프 스택, 2026-09-24). 인스턴스는 먼저 건 항목의 값을 쓰므로
@@ -367,6 +370,7 @@ template에 timing 키워드 없으면:
 | `자신의 양 옆 아군 중 1기가 체력 N% 이하 도달 시` | `"event:adjacent_hp_below:N"` (판정 범위가 `allies_adjacent:2`로 좁은 인접 한정판) |
 | `자신의 양 옆 아군 중 1기가 최대 체력 도달 시` | `"event:adjacent_hp_max"` |
 | `자신이 전투불능 시` | `"event:self_down"` |
+| `자신이 부활 시` | `"event:self_revive"` — 부활 처리(패시브 재부착·체력) **뒤**에 부활한 본인에게. 보스 공격 패턴이 있을 때만 생긴다 (키리 : 블라인드 루돌프 `목표 확인했어요 2`) |
 | `전투불능에 이르는 공격에 피격 시` | `"event:lethal_hit"` — 쓰러진 **뒤**(`event:self_down`)가 아니라 쓰러질 발을 **받기 전**이다. 같은 clause의 불굴이 그 발을 받는다 (마키마 `발각된 모양이네`) |
 | `체력 N% 이하 도달 시` | `"hp_below:N"` |
 | `[사용 횟수 별 효과]` + `체력 N% 이하 도달 시` (단계별) | `"hp_below_count:N:순서"` — N번째 도달 시에만 발동. 각 단계에 `max_trigger:1` 병기 |
@@ -626,6 +630,7 @@ template에 timing 키워드 없으면:
 | `normal_atk_crit_rate` | 일반 공격 크리티컬 확률 % ▲ |
 | `crit_dmg` | 크리티컬 대미지 % ▲ |
 | `normal_atk_crit_dmg` | 일반 공격 크리티컬 대미지 % ▲ |
+| `crit_rate_fixed` | 크리티컬 확률 **N%로 고정** — 다른 크리 확률 버프를 무시하고 그 값이 된다(`fixed_value`에 N). 아래 「`~ 상태로 고정` 문형」 규약의 크리판이다. 복수면 최신값 (키리 : 블라인드 루돌프 `흐릿한`·`선명한`·`더욱 선명한 시야`) |
 | `core_dmg_pct` | 코어 대미지 % ▲ |
 | `part_dmg_pct` | 파츠 대미지 % ▲ |
 | `intercept_dmg_pct` | 저지 부위 공격 대미지 % ▲ |

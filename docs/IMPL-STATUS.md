@@ -292,6 +292,7 @@ python calculator/damage.py
 | `engaged_state` | `engaged_state` | — | ✅ | 임전 상태 마커 버프 (`values`/`fixed_value` 없음). 원문 `[임전 : X]` 상태와 같은 이름·지속으로 붙어 「임전 상태인 아군」 판정에만 쓴다(`persona_state`와 같은 꼴). 마리안 : 퀸 · 홍련 : 신살 구현: `_BOOL_BUFF_KEYS` 플래그 + `_has_engaged_state()`(stat으로 판정). |
 | `crit_rate` | `crit_rate` | ③ | ✅ | 기본 15% + 버프 **합연산**, 100% 상한 (`_CRIT_RATE_STATS`) |
 | `normal_atk_crit_rate` | `crit_rate` | ③ | ✅ | `crit_rate`(일반 공격용)에 합산하되, 이 기여를 뺀 합을 `crit_rate_skill`로 따로 낸다 — 스킬 딜 히트(`is_normal_atk=False`)는 그쪽을 쓴다 (`_NORMAL_ATK_ONLY_CRIT_RATE_STATS`) |
+| `crit_rate_fixed` | — | ③ | ✅ | 「크리티컬 확률 **N%로 고정**」(2026-12-11 구현) — `fixed_value`(%)가 수령자의 크리 확률이 된다. 다른 크리 확률 버프·디버프·기본 15%를 전부 무시하고 `crit_rate`·`crit_rate_skill` 둘 다 그 값이다(일반 공격·스킬 딜 모두). `get_buffs()`가 합성 뒤에 `bm._fixed_crit_rate()`로 덮어쓴다. 복수면 **최신값**(`activated_at`, `uid`) — `charge_time_fixed`와 같은 「상태 갈아끼우기」 규약. `_STAT_TO_BUFF` 매핑 없음. 키리 : 블라인드 루돌프 `흐릿한 시야`(15) · `선명한 시야`(30) · `더욱 선명한 시야`(100) |
 | `crit_dmg` | `crit_dmg` | ③ | ✅ | |
 | `normal_atk_crit_dmg` | `crit_dmg` | ③ | ✅ | `crit_dmg`(일반 공격용)에 합산하되, 이 기여를 뺀 합을 `crit_dmg_skill`로 따로 낸다 — 스킬 딜 히트는 그쪽을 쓴다 (`_NORMAL_ATK_ONLY_CRIT_DMG_STATS`). 현재 이 stat을 쓰는 캐릭터는 없다 (선행 구현) |
 | `core_dmg_pct` | `core_dmg_pct` | ③ | ✅ | `core_dmg_pct`로 합산 |
@@ -436,7 +437,7 @@ stat과 직교하는 **값 산정 기준**이다. `stat` 테이블에 없으므�
 
 | scaling | 붙는 곳 | 구현 상태 | 처리 지점 |
 |---|---|---|---|
-| `stack_count` (+ `scaling_ref`) | buff · damage · instant | ✅ | `_get_value()`가 계수에 스택을 곱하고(`buff_manager.py`), damage stat이면 `_handle_damage_eff()`가 히트 수로도 읽는다 |
+| `stack_count` (+ `scaling_ref`) | buff · damage · instant | ✅ | `_get_value()`가 계수에 스택을 곱하고(`buff_manager.py`), damage stat이면 `_handle_damage_eff()`가 히트 수로도 읽는다. `heal_hp_pct`는 `max_hp`와 **배열로** 같이 오면 `handle_heal_hp_pct`가 회복량에 참조 중첩을 곱한다(브래디 : 산타 슈톨렌 `초록맛` — 2026-12-11) |
 | `lost_hp_pct` | buff · instant | ✅ | `_get_value()` — 잃은 체력 % 비례 |
 | `max_ammo_count` | buff | ✅ | 원문 「**최종 최대 장탄 수 1발 당** [stat] N% ▲」(2026-09-24 구현) — 실효값 = `values` × **수령자의 실효 최대 장탄**(`CharState._full_ammo()` — 오버로드·큐브·소장품·스킬 버프·반올림 반영). **조회 시점에 읽는다** — `get_buffs()` 라이브 루프가 `bm._scale_by_max_ammo()`로 곱하고, 최대 장탄은 타임라인이 들고 있어 `bm.max_ammo_provider` 콜백으로 묻는다. 그 콜백이 다시 `get_buffs()`를 부르므로 안쪽 조회에서는 이 버프를 건너뛴다(최대 장탄은 이 부류를 읽지 않는다). 에밀리아 `미정령의 축복 2`(`charge_dmg_pct`, 1발 유지) |
 | `max_hp` | instant(`heal_hp_pct`·`cover_heal_pct`) · buff(`cover_hp_pct`) 전용 | ✅ | 원문 「**시전자의** 최종 최대 체력 비례」. `heal_hp_pct`: 힐 기준을 기본 체력 대신 **시전자** 최종 최대 체력으로 — 아군 전체 힐도 모두 같은 양이고, 받는 사람의 최대 체력은 상한일 뿐이다(`handle_heal_hp_pct`, 2026-09-15 수정 — 종전엔 받는 사람의 최대 체력이었다). `cover_heal_pct`: 엄폐물 회복 기준을 엄폐물 최대 체력 대신 **시전자** 최종 최대 체력으로 (`handle_cover_heal_pct`). `cover_hp_pct`: 엄폐물 기본값 비례 대신 **시전자** 최종 최대 체력 × N%를 더한다(`bm.cover_max_hp`, 큐브는 `cube.json`의 `scaling`). 대미지 경로와 접점이 없다 |
@@ -451,6 +452,15 @@ stat과 직교하는 **값 산정 기준**이다. `stat` 테이블에 없으므�
 | duration_scaling | 붙는 곳 | 구현 상태 | 처리 지점 |
 |---|---|---|---|
 | `stack_count` (+ `duration_scaling_ref`) | buff | ✅ | 원문 `[N초 X [상태명] 횟수만큼 유지]`(2026-09-22 구현). 실효 지속 = `duration` × **부여 시점**의 참조 버프 중첩(`_expires_at()`이 `ref_count()`로 읽는다). 참조가 없거나 0중첩이면 0초라 사실상 무발동인데 그건 원문 그대로다 — 그래서 **이 문형의 컨테이너 담체는 배열 앞**에 둬야 한다(형제가 담체의 중첩을 읽으므로). `scaling: stack_count`가 `_get_value()`에서 값을 곱하는 것과 같은 자리를 지속시간에서 한다. 실측: 레이블 `망상 파괴 2`(기절) 지속이 파괴 1회차 1.02s → 2회차 2.02s → 3회차 2.00s(`max_stack: 2` 상한). 레이블 `상상 실연`·`망상 파괴 2` |
+
+### stack_count_by (effect의 `stack_count_by` 필드)
+
+buff를 **조건을 만족하는 아군 수만큼 중첩으로** 건다 — 원문 「[조건] 아군 니케 수 만큼 자신에게 [X] [최대 N개]」.
+`stat` 테이블에 없으므로 여기서 별도로 센다.
+
+| stack_count_by | 붙는 곳 | 구현 상태 | 처리 지점 |
+|---|---|---|---|
+| `allies_hp_above:N` · `allies_hp_below:N` | buff | ✅ | 2026-12-11 구현. `_activate()` 선두가 `bm._count_allies_by()`로 살아 있는 스쿼드원(시전자 포함) 중 체력 N% 이상 / **미만**(원문 「N% 이상이 아닌」)을 세고, 그 수만큼 같은 활성 경로를 되풀이한다 — 중첩 상한(`max_stack`)·지속 갱신·`event:`/`stack_reach:` 발생은 종전 규약 그대로. **0명이면 부여하지 않는다.** 기본 경로에서는 체력이 늘 가득이라 `above`는 스쿼드 인원수(4인 스쿼드 4중첩), `below`는 0이다. 브래디 : 산타 슈톨렌 `선물(러블리 프레젠트)`·`선물(힐링 프레젠트)` |
 
 ### instant stat
 
@@ -544,6 +554,7 @@ stat과 직교하는 **값 산정 기준**이다. `stat` 테이블에 없으므�
 | `event:adjacent_hp_below:N` | ✅ | 자신의 **양 옆 아군** 중 1기가 체력 N% 이하에 도달. `sync_hp()`가 등록된 임계값의 하향 전이를 감지하고, `allies_adjacent:2` 관찰자에게 notify. 플로라 |
 | `event:adjacent_hp_max` | ✅ | 자신의 **양 옆 아군** 중 1기가 **최대 체력 도달**. `sync_hp()`가 hp_pct의 `<100 → 100` **전이(edge)** 를 감지해 `_notify_adjacent_hp_max()`로 발생시킨다(상시 만피는 전이가 없어 무발동). notify의 caster는 이웃이 아니라 **관찰자(효과 소유자)**. 시각은 `self._cur_t`(`tick()`·`notify()`에서 갱신), 재진입은 `_in_hp_edge`로 차단. 최대 체력만 증가 버프(`hp_only_caster_based_pct`·`max_hp_only_pct`)의 만료가 주 발생원. 플로라 |
 | `event:self_down` | ✅ | 쓰러진 본인에게 `bm.notify_down()`. 전투불능인 니케의 스킬은 발동하지 않는데(`_notify` 게이트) 이 이벤트만 예외다 |
+| `event:self_revive` | ✅ | 「자신이 부활 시」(2026-12-11 구현) — `bm.revive()`가 패시브를 다시 붙이고 체력을 정한 **뒤** 부활한 본인에게 notify. `_timing_match`는 `timing == event` 일반 분기를 탄다. 전투불능이 보스 공격 패턴에서만 생기므로 기본 경로에서는 무발동. 키리 : 블라인드 루돌프 `목표 확인했어요 2`·`3`·`선명한 시야` |
 | `event:lethal_hit` | ✅ | 「전투불능에 이르는 공격에 피격 시」(2026-09-23 구현) — 보스 공격 한 발이 **무적·불굴에 막히지 않은 채** 그 니케의 체력을 0으로 만들 때, 그 발을 **받기 전에** 그 니케에게(받는 대미지 균등 분배로 나눠 받은 몫 포함 — ⬜ 인게임 미확인). 보스 지속 피해 틱은 피격이 아니라 제외한다(`_dot_tick`에 호출처 없음). `timeline._land_squad`가 기존 불굴 판정 뒤 `bm.notify("event:lethal_hit")`을 쏘고 **불굴을 한 번 더 본다** — 여기서 켜진 불굴이 같은 발을 체력 1로 받아야 트리거가 의미가 있다. 이미 불굴이면 치명타가 성립하지 않으므로 나가지 않는다. `_timing_match`는 `timing == event` 일반 분기를 탄다. 패턴이 없으면 무발동. 마키마 `발각된 모양이네`·`발각된 모양이네 2` |
 | `event:part_destroy` | ⚠️ | 매칭 로직(`event:xxx`) 있음. **기본은 무발동**이고 발생원이 둘이다 — ① `enemy["part_break_interval"]`(초, 0/미지정이면 OFF)을 주면 `timeline.simulate`가 그 주기마다 스쿼드 전원에게 notify한다(있지도 않은 파괴를 반복한다). ② 보스 패턴의 표적이 실제로 깨지면 `emit_on_destroy`로 **1회**, 다음 프레임에 나간다(`calculator/boss_pattern.py`). ①은 간단 모드(보스 패턴 없음)의 칸이라 **패턴과 같이 적으면 거절한다**(유저 결정 2026-09-15 — 둘이 함께 켜져 이중으로 나가지 않는다 · 2026-09-19 적으로 옮김). 하네스는 ①로 baseline이 잡혀 있다. 아크레인저 블랙 `배터리 충전`, 사쿠라 : 블룸 인 서머 스킬1 전체 |
 | `event:enemy_spawn` | ✅ | `battle_start()` 시점에 모든 스쿼드원에서 notify(보스 등장). 보스 패턴 `summon`이 쫄몹을 띄우면 **쫄몹마다** 한 번씩 더 나간다(⬜ 한꺼번에 나와도 마릿수만큼인지 인게임 미확인) |

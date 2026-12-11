@@ -815,6 +815,8 @@ class BuffManager:
 
         # get_buffs 캐시: (caster, target, t, _cache_version, _value_version, exclude_names) → buffs dict
         self._buffs_cache: dict = {}
+        # `stack_count_by` 효과를 N중첩으로 펼치는 동안의 재진입 가드 (`_activate` 선두)
+        self._stack_count_expanding: set[int] = set()
         self._cache_version: int = 0
         # 값 번호 — `_active` 구성은 그대로인데 조회 결과가 달라지는 사건마다 오른다(`_bump_value_version`)
         self._value_version: int = 0
@@ -3248,6 +3250,9 @@ class BuffManager:
         self.state["hp_pct"][name] = None      # 전이 이벤트 없이 다시 잰다
         self.sync_hp(name)
         self._invalidate_buffs_cache()
+        # 「자신이 부활 시」 — 패시브를 다시 붙인 뒤에 낸다(키리 : 블라인드 루돌프 `선명한 시야`).
+        # 전투불능은 보스 공격 패턴이 있을 때만 생기므로 기본 경로에서는 무발동이다
+        self.notify("event:self_revive", t, name)
 
     def _reapply_passives(self, name: str, t: float) -> None:
         """부활 — 전투불능 때 잃은 영구 버프 중 **패시브**를 다시 붙인다(유저 확인 2026-09-15).
@@ -3546,6 +3551,21 @@ class BuffManager:
 
         `targets`를 주면 효과의 `target` 문자열을 해석하지 않고 그 대상에게 건다 — 보스가 건 효과
         (`apply_boss_effect`)만 쓴다. buff 타입만 받는다."""
+        # stack_count_by: 「[조건] 아군 니케 수 만큼 자신에게 [X] [최대 N개]」 — 조건을 만족하는
+        # 아군 수만큼 중첩을 얹는다(브래디 : 산타 슈톨렌 `선물`). 0명이면 부여하지 않는다.
+        # 한 번 거는 경로를 N번 도는 것이라 중첩 상한·지속 갱신·이벤트는 종전 규약 그대로다.
+        count_by = eff.get("stack_count_by")
+        if count_by and id(eff) not in self._stack_count_expanding:
+            n = self._count_allies_by(count_by)
+            if n <= 0:
+                return
+            self._stack_count_expanding.add(id(eff))
+            try:
+                for _ in range(n):
+                    self._activate(eff, caster, t, suppress_event, targets)
+            finally:
+                self._stack_count_expanding.discard(id(eff))
+            return
         # max_trigger: 전투 중 최대 발동 횟수 제한
         #
         # **대상이 0기면 발동권을 쓰지 않는다** (유저 결정 2026-09-21). 카운터를 대상 해석보다
@@ -4696,6 +4716,11 @@ class BuffManager:
         # 0 아래도 자른다 — 보스 디버프 「크리티컬 확률 ▼」가 기본 15%를 넘으면 기댓값이 음수가 된다.
         buffs["crit_rate"] = max(0.0, min(1.0, sum(crit_rate_parts)))
         buffs["crit_rate_skill"] = max(0.0, min(1.0, sum(crit_rate_skill_parts)))
+        # crit_rate_fixed: 「크리티컬 확률 N%로 고정」 — 다른 크리 확률 버프·디버프를 무시하고
+        # 그 값이 된다(`*_fixed` 규약, PARSING §6). 일반 공격·스킬 딜 모두. 복수면 최신값.
+        fixed_crit = self._fixed_crit_rate(caster, t)
+        if fixed_crit is not None:
+            buffs["crit_rate"] = buffs["crit_rate_skill"] = max(0.0, min(1.0, fixed_crit / 100.0))
 
         # 크리 대미지는 상한이 없다 — 합만 낸다 (③ 가산 항 `0.5 + crit_dmg%`).
         buffs["crit_dmg"] = sum(crit_dmg_parts)
@@ -5061,6 +5086,52 @@ class BuffManager:
             return base
 
         return base * eff_stack if eff.get("max_stack", 1) != 1 else base
+
+    def _count_allies_by(self, key: str) -> int:
+        """`stack_count_by` 키가 가리키는 아군 수. 살아 있는 스쿼드원(시전자 포함 — 원문
+        「아군 니케」)만 센다.
+
+          `allies_hp_above:N`  체력 N% 이상   (「체력이 N% 이상인 아군 니케 수」)
+          `allies_hp_below:N`  체력 N% 미만   (「체력이 N% 이상이 아닌 아군 니케 수」)
+        """
+        kind, _, raw = key.partition(":")
+        n = float(raw)
+        hp_map = self.state.get("hp_pct", {})
+        cnt = 0
+        for x in self._alive():
+            pct = hp_map.get(x)
+            if pct is None:
+                mx = self.effective_max_hp(x)
+                pct = 100.0 if mx <= 0 else self.state.get("hp", {}).get(x, mx) / mx * 100.0
+            if kind == "allies_hp_above" and pct >= n:
+                cnt += 1
+            elif kind == "allies_hp_below" and pct < n:
+                cnt += 1
+            elif kind not in ("allies_hp_above", "allies_hp_below"):
+                raise ValueError(f"stack_count_by: 모르는 키 {key!r}")
+        return cnt
+
+    def _fixed_crit_rate(self, recipient: str, t: float) -> float | None:
+        """`crit_rate_fixed` — 수령자에게 걸린 「크리티컬 확률 N%로 고정」 중 **최신값**(%).
+
+        `charge_time_fixed`와 같은 규약이다 — 고정은 상태를 갈아끼우는 형태가 정본이라 복수면
+        나중에 걸린 것이 이긴다(키리 : 블라인드 루돌프 `흐릿한`·`선명한`·`더욱 선명한 시야`).
+        없으면 None."""
+        best: tuple[float, int] | None = None
+        val: float | None = None
+        for ab in self._by_stat("crit_rate_fixed"):
+            if t >= ab.expires_at:
+                continue
+            tgts = ab.target_chars if ab.target_chars is not None else self._resolve_lazy(ab)
+            if recipient not in (tgts or []):
+                continue
+            v = self._get_value(ab.effect, ab, recipient)
+            if v is None:
+                continue
+            key = (ab.activated_at, ab.uid)
+            if best is None or key > best:
+                best, val = key, v
+        return val
 
     def _scale_by_max_ammo(self, val: float, recipient: str, t: float) -> float | None:
         """`scaling: "max_ammo_count"` — 원문 「**최종** 최대 장탄 수 1발 당」. 값에 수령자의 실효 최대 장탄을
