@@ -374,7 +374,8 @@ def _collection(detail: dict, fav_map: dict, name: str, weapon: str | None,
 
 def _to_profile(detail: dict, eff: dict, opt_map: dict, fav_map: dict,
                 name: str, weapon: str | None, warn: list,
-                has_favorite: bool = False) -> dict:
+                has_favorite: bool = False,
+                synchro_level: int | None = None) -> dict:
     """`eff` = GetUserCharacters 항목(유효 레벨·돌파·코강 = 동기화 반영값).
     상세의 lv는 개별 레벨이라 동기화 소대에 덮이지 않은 원값이므로 쓰지 않는다."""
     stage, fav_stage = _collection(detail, fav_map, name, weapon, warn)
@@ -398,13 +399,16 @@ def _to_profile(detail: dict, eff: dict, opt_map: dict, fav_map: dict,
     if has_favorite:
         # 애장품이 있는 캐릭터만. 단계가 스킬 판본을 정하므로 계산에 직접 들어간다.
         out["favorite_stage"] = fav_stage
-    if _unsynced(eff):
+    if _unsynced(eff, synchro_level):
         out["_unsynced"] = True          # 참고용. 레벨은 정책이 정하므로 계산에는 영향이 없다
     return out
 
 
-def _unsynced(c: dict) -> bool:
-    """동기화 소대 밖이라 인게임 레벨이 안 오른 항목인가 (`lv <= 1`).
+def _unsynced(c: dict, synchro_level: int | None = None) -> bool:
+    """동기화 소대 밖이라 레벨이 소대 레벨에 못 미치는 항목인가 (`lv < synchro_level`).
+
+    소대 밖이라고 늘 lv 1은 아니다 — 소대에 넣지 않고 손으로 조금 올려 둔 니케는 Lv 2~20으로
+    남는다(이슈 #12). 전초기지를 못 받아 소대 레벨을 모르면 종전 기준 `lv <= 1`로 본다.
 
     **보유 판정이 아니다.** 실측(2026-08-15): 로스터 192종 중 21종이 lv 1인데 그 수가 전초기지
     `synchro_nonempty_slot_count`(171)의 여집합과 정확히 일치하고, 유저 확인 결과 **전원 보유
@@ -413,7 +417,9 @@ def _unsynced(c: dict) -> bool:
     레벨은 프로필이 아니라 정책으로 정하므로(§`_to_profile`) 이 플래그는 계산에 영향이 없다.
     돌파·스킬 레벨이 낮은 이유를 설명하는 참고 정보로만 남는다.
     """
-    return c["lv"] <= 1
+    if not synchro_level:
+        return c["lv"] <= 1
+    return c["lv"] < synchro_level
 
 
 def _console(researches: list, warn: list) -> dict | None:
@@ -473,7 +479,12 @@ def _fetch_raw(args) -> dict:
         sys.exit(f"[!] openid {openid}: 캐릭터를 못 받았다. 세션 만료거나 비공개 계정.")
     print(f"[+] openid {openid} (area {area}): 캐릭터 {len(chars)}종")
 
-    unsynced = sum(1 for c in chars if _unsynced(c))
+    # 콘솔(재활용 연구실)은 캐릭터 API가 아니라 전초기지 쪽에 있다. 소대 레벨도 여기서 온다.
+    outpost = _post("Game/GetUserProfileOutpostInfo",
+                    {"intl_open_id": openid, "nikke_area_id": area}, cookie)
+    outpost_info = (outpost.get("data") or {}).get("outpost_info") or {}
+
+    unsynced = sum(1 for c in chars if _unsynced(c, outpost_info.get("synchro_level")))
     print(f"[+] 상세 수집 중… (동기화 소대 {len(chars) - unsynced}종 · 소대 밖 {unsynced}종)")
 
     details, state_effects = [], []
@@ -486,14 +497,11 @@ def _fetch_raw(args) -> dict:
         details.extend(data["character_details"])
         state_effects.extend(data.get("state_effects", []))
 
-    # 콘솔(재활용 연구실)은 캐릭터 API가 아니라 전초기지 쪽에 있다.
-    outpost = _post("Game/GetUserProfileOutpostInfo",
-                    {"intl_open_id": openid, "nikke_area_id": area}, cookie)
     return {"openid": openid, "area": area, "characters": chars,
             "details": details, "state_effects": state_effects,
             # 전초기지 응답도 담는다 — 이게 없으면 `--from-raw` 재변환이 콘솔·싱크로를
             # 옛 프로필에서 물려받는 것 말고는 복구할 길이 없다.
-            "outpost": (outpost.get("data") or {}).get("outpost_info") or {}}
+            "outpost": outpost_info}
 
 
 def main() -> None:
@@ -561,7 +569,8 @@ def main() -> None:
             skipped.append(d["name_code"])
             continue
         entries[name] = _to_profile(d, eff_by_code[d["name_code"]], opt_map, fav_map,
-                                    name, weapons.get(name), warn, name in fav_chars)
+                                    name, weapons.get(name), warn, name in fav_chars,
+                                    synchro_level)
 
     # 콘솔은 전초기지에서 자동으로 온다. 못 받았으면 기존 손입력 값을 보존한다.
     console_warn: list[str] = []
