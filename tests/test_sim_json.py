@@ -82,7 +82,7 @@ class SimJsonContract(unittest.TestCase):
             {"id": "base", "squad": CTRL_SQUAD},
             {"id": "click", "squad": CTRL_SQUAD, "chars": {"앨리스": {"control": {
                 "click": [{"window": "always", "mode": "tap", "rate": 3.6, "release": 0.03}]}}}},
-            {"id": "cube", "squad": CTRL_SQUAD, "chars": {"크라운": {"cube": "렐릭 힐링 큐브"}}},
+            {"id": "cube", "squad": CTRL_SQUAD, "chars": {"크라운": {"cube": "없는 큐브"}}},
         ]) + "\n"
         jobs = {
             "text": (_start([squad, "--expected", "--boss", BOSS]), None),
@@ -174,7 +174,7 @@ class SimJsonContract(unittest.TestCase):
         rows["str"] = json.loads(jout)
         self.assertEqual(rows["dict"]["total_damage"], rows["str"]["total_damage"])
         self.assertEqual(rows["click"]["total_damage"], rows["base"]["total_damage"])
-        self.assertEqual(rows["cube"]["error"]["type"], "invalid_input")   # 효과 모델이 없는 큐브
+        self.assertEqual(rows["cube"]["error"]["type"], "invalid_input")   # 모르는 큐브
         self.assertEqual(rows["cube"]["error"]["path"], "/chars/크라운/cube")
         detail = rows["str"]["control_detail"]
         self.assertEqual((detail["mode"], detail["camera_mode"]), ("solo", "single"))

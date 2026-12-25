@@ -106,7 +106,7 @@ class Cube(unittest.TestCase):
         self.assertEqual(by_req(**chars(크라운={"cube": {"name": "렐릭 베어 큐브", "level": 7}}))["크라운"]["cube"]["level"], 7)
 
     def test_rejected(self):
-        for cube in ("없는 큐브", "렐릭 힐링 큐브", "공통", {"name": "렐릭 베어 큐브", "level": 16},
+        for cube in ("없는 큐브", "공통", {"name": "렐릭 베어 큐브", "level": 16},
                      {"name": "렐릭 베어 큐브", "level": 15.0}):
             with self.subTest(cube=cube), self.assertRaises(RequestError) as e:
                 by_req(**chars(크라운={"cube": cube}))

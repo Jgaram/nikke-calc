@@ -334,6 +334,7 @@ _STAT_TO_BUFF: dict[str, str] = {
 _DIRECT_READ_STATS = frozenset([
     "cover_hp_pct",          # cover_max_hp()
     "heal_received_pct",     # heal_received_mult()
+    "outgoing_heal_pct",     # outgoing_heal_mult() — 렐릭 힐링 큐브
     "next_shield_hp_pct",    # take_next_shield_amp()
     "invincible", "undying", "stealth", "cover_disabled",   # has_live_stat()
     "shield_invincible",     # has_live_stat() — absorb_shield()가 보호막의 시전자를 본다
@@ -2831,6 +2832,13 @@ class BuffManager:
         회복 경로(힐 instant·흡혈)가 회복량에 곱한다. 버프가 없으면 정확히 1.0이라 곱해도
         부동소수점이 안 흔들린다."""
         return max(0.0, 1.0 + self._live_sum(name, "heal_received_pct", t) / 100.0)
+
+    def outgoing_heal_mult(self, name: str, t: float) -> float:
+        """name이 **주는** 체력 회복량 배율 — `1 + outgoing_heal_pct 합 / 100`, 0 아래로는 안 내려간다.
+
+        받는 쪽 배율(`heal_received_mult`)과 따로 곱한다(⬜ 인게임 미확인, docs/DATA_VERIFY.md).
+        「주는 쪽」은 `event:heal_received`의 `heal_source`와 같다 — 흡혈은 때린 본인이다."""
+        return max(0.0, 1.0 + self._live_sum(name, "outgoing_heal_pct", t) / 100.0)
 
     # ── 보스가 건 효과 (보스 패턴 `debuff` · attack `debuffs` · buff `received_dmg_pct`) ──
     #

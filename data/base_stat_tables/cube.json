@@ -661,7 +661,6 @@
         "16.16"
       ]
     },
-    "unsupported": "계산기 미구현 stat (outgoing_heal_pct) — 버프로 등록하지 않는다",
     "id": 1000310,
     "resource_id": 13002
   },
