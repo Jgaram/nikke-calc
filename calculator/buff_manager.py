@@ -341,6 +341,9 @@ _DIRECT_READ_STATS = frozenset([
     "hp_only_caster_based_pct",  # effective_max_hp() — 렐릭 베젤 큐브
 ])
 
+# 최대 체력과 함께 **현재 체력도 올리는** 버프 stat (「최대 체력만」·`max_hp_from_max_hp_pct`는 따로 처리)
+_HP_WITH_CURRENT_STATS = frozenset(["max_hp_pct", "hp_caster_based_pct"])
+
 # 크리확률로 합산되는 stat 집합 (백분율 → 확률 환산 후 기본 15%와 합연산)
 _CRIT_RATE_STATS = {"crit_rate", "normal_atk_crit_rate"}
 
@@ -3821,6 +3824,11 @@ class BuffManager:
                     eff = other
                     break
 
+        # 최대 체력 버프에 딸린 현재 체력 증가는 **이번 발동으로 값이 오른 만큼만**이다 — 아래 후처리가 뺀다.
+        prev_hp_val = 0.0
+        if existing and t < existing.expires_at and eff.get("stat") in _HP_WITH_CURRENT_STATS:
+            prev_hp_val = self._get_value(eff, existing, caster) or 0.0
+
         if existing:
             # 재발동은 `_active`의 구성을 안 바꾸고 값만 바꾼다(중첩·만료·발수·대상 복원·참조 중첩)
             self._bump_value_version()
@@ -4010,13 +4018,13 @@ class BuffManager:
             if ab_ref is not None and targets:
                 if stat == "hp_caster_based_pct":
                     caster_base_hp = self.state.get("base_stats", {}).get(caster, {}).get("hp", 0.0)
-                    full_val = self._get_value(eff, ab_ref, caster)
-                    unit_val = (full_val / ab_ref.stack) if (full_val is not None and ab_ref.stack > 0) else None
-                    if unit_val is not None and caster_base_hp > 0:
+                    # 유지 중 갱신은 0, 중첩이 오르면 오른 만큼 (max_hp_pct와 같은 규칙)
+                    gain = max((self._get_value(eff, ab_ref, caster) or 0.0) - prev_hp_val, 0.0)
+                    if gain > 0 and caster_base_hp > 0:
                         for tgt in targets:
                             if tgt in self.state["hp"]:
                                 self.state["hp"][tgt] = min(
-                                    self.state["hp"][tgt] + caster_base_hp * unit_val / 100.0,
+                                    self.state["hp"][tgt] + caster_base_hp * gain / 100.0,
                                     self.effective_max_hp(tgt),
                                 )
                                 self.sync_hp(tgt)
@@ -4030,15 +4038,16 @@ class BuffManager:
             ab_ref = next((ab for ab in self._active if ab.effect is eff and ab.caster == caster), None)
             if ab_ref is not None and targets:
                 if stat == "max_hp_pct":
-                    # 현재 체력 동반 증가: 이번 스택 1회분 단위값만큼 hp 가산
-                    base_hp = self.state.get("base_stats", {}).get(caster, {}).get("hp", 0.0)
-                    full_val = self._get_value(eff, ab_ref, caster)  # 현재 스택 기준 전체값
-                    unit_val = (full_val / ab_ref.stack) if (full_val is not None and ab_ref.stack > 0) else None
-                    if unit_val is not None and base_hp > 0:
+                    # 현재 체력은 **최대 체력이 실제로 오른 만큼만** 따라 오른다 — 유지 중 갱신은 0이고
+                    # 중첩이 오르면 오른 만큼이다. 근거: 공식 공지 「캐릭터 스킬 조정 안내」(2023-01-09) 1항
+                    # — 링크·해석 범위는 docs/DATA_VERIFY.md §최대 체력 ▲와 현재 체력. 기준은 `effective_max_hp()`와 같은 **받는 쪽** 기본 체력이다.
+                    gain = max((self._get_value(eff, ab_ref, caster) or 0.0) - prev_hp_val, 0.0)
+                    if gain > 0:
                         for tgt in targets:
                             if tgt in self.state["hp"]:
+                                tgt_base = self.state.get("base_stats", {}).get(tgt, {}).get("hp", 0.0)
                                 self.state["hp"][tgt] = min(
-                                    self.state["hp"][tgt] + base_hp * unit_val / 100.0,
+                                    self.state["hp"][tgt] + tgt_base * gain / 100.0,
                                     self.effective_max_hp(tgt),
                                 )
                                 self.sync_hp(tgt)
