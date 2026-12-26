@@ -109,10 +109,11 @@ CUBE_TRIGGERED_BUFF = {
     "바디 바이탈 업 HC": ("full_burst_start", 3),   # 풀 버스트 타임 시작 시 … [3 중첩]
 }
 
-# 전투 시작 시 상시가 아닌 스킬. stat은 엔진에 있어도 조건·지속시간을 이 스키마로
-# 표현할 수 없으므로 버프로 등록하지 않는다.
-CUBE_CONDITIONAL = {
-    "핀치 헬스 업 HC": "체력 20% 이하일 때만 · 20초 지속 (조건부라 상시 버프로 등록하지 않는다)",
+# 체력이 N% 이하로 내려갈 때 붙어 M초 뒤 끝나는 버프. 스킬명 → (체력 %, 지속 초).
+# timing은 `hp_below:N`이다 — 같은 문형 「체력이 20% 이하일 때 … 유지」인 목단 `근성`과 같은 해석이다.
+# 두 수는 원문과 대조해 어긋나면 죽는다.
+CUBE_LOW_HP_BUFF = {
+    "핀치 헬스 업 HC": (20, 20),   # 착용자의 체력이 20% 이하일 때 … 20초 유지
 }
 
 # 수치의 기준이 대상 자신이 아닌 큐브 스킬. 스킬명 → `scaling` (parsed_skills의 같은 칸과 같은 뜻).
@@ -272,8 +273,6 @@ def single_value_template(info: dict, label: str) -> tuple[str, dict[str, list[s
 
 def unsupported_reason(skill_name: str, stat: str) -> str | None:
     """엔진이 이 효과를 못 받는 이유. 받을 수 있으면 None."""
-    if skill_name in CUBE_CONDITIONAL:
-        return CUBE_CONDITIONAL[skill_name]
     if skill_name in CUBE_INSTANT:
         return None   # instant는 _STAT_TO_BUFF가 아니라 타임라인 핸들러가 처리한다
     if stat not in _STAT_TO_BUFF and stat not in _DIRECT_READ_STATS:
@@ -355,6 +354,13 @@ def build_cube_table(cubes: list[dict]) -> dict:
                              f"CUBE_TRIGGERED_BUFF({max_stack})와 다르다:\n  {template}")
                 entry["timing"] = timing
                 entry["max_stack"] = max_stack
+            if skill_name in CUBE_LOW_HP_BUFF:
+                hp_pct, duration = CUBE_LOW_HP_BUFF[skill_name]
+                if f"체력이 {hp_pct}% 이하" not in template or f"{duration}초 유지" not in template:
+                    sys.exit(f"[cdn_tables] {name} / {skill_name}: 체력 조건·지속시간이 "
+                             f"CUBE_LOW_HP_BUFF({hp_pct}%, {duration}초)와 다르다:\n  {template}")
+                entry["timing"] = f"hp_below:{hp_pct}"
+                entry["duration"] = duration
             reason = unsupported_reason(skill_name, stat)
             if reason:
                 entry["unsupported"] = reason
