@@ -66,6 +66,12 @@ class CurrentHpGain(unittest.TestCase):
         self.assertEqual(self.hit(eff, 0.0), (200.0, 150.0))   # 시전자 기본 체력의 10%
         self.assertEqual(self.hit(eff, 1.0), (200.0, 150.0))
 
+    def test_copy(self):
+        eff = buff("hp_copy", target="self") | {"copy_from": "allies_top_hp:1"}
+        self.assertEqual(self.hit(eff, 0.0), (200.0, 50.0))    # 원본(A) 기본 체력의 10%
+        self.assertEqual(self.hit(eff, 1.0), (200.0, 50.0))    # 유지 중 갱신 — 신 · 퀀시
+        self.assertEqual(self.hit(eff, 7.0), (300.0, 50.0))    # 만료 뒤 재발동
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -343,7 +343,7 @@ _DIRECT_READ_STATS = frozenset([
 ])
 
 # 최대 체력과 함께 **현재 체력도 올리는** 버프 stat (「최대 체력만」·`max_hp_from_max_hp_pct`는 따로 처리)
-_HP_WITH_CURRENT_STATS = frozenset(["max_hp_pct", "hp_caster_based_pct"])
+_HP_WITH_CURRENT_STATS = frozenset(["max_hp_pct", "hp_caster_based_pct", "hp_copy"])
 
 # 크리확률로 합산되는 stat 집합 (백분율 → 확률 환산 후 기본 15%와 합연산)
 _CRIT_RATE_STATS = {"crit_rate", "normal_atk_crit_rate"}
@@ -4028,19 +4028,18 @@ class BuffManager:
                             self.sync_hp(tgt)
 
         # hp_copy 발동 후처리: 원문에 「만」이 없으므로 현재 체력도 복제분만큼 함께 오른다
-        # (max_hp_pct·hp_caster_based_pct와 같은 규약, PARSING §6)
+        # (max_hp_pct·hp_caster_based_pct와 같은 규약, PARSING §6) — 유지 중 갱신은 0, 중첩이 오르면 오른 만큼
         if stat == "hp_copy" and "hp" in self.state:
             ab_ref = next((ab for ab in self._active if ab.effect is eff and ab.caster == caster), None)
             src = self._copy_source(ab_ref) if ab_ref is not None else None
             if ab_ref is not None and targets and src is not None:
-                full_val = self._get_value(eff, ab_ref, caster)
-                unit_val = (full_val / ab_ref.stack) if (full_val is not None and ab_ref.stack > 0) else None
+                gain = max((self._get_value(eff, ab_ref, caster) or 0.0) - prev_hp_val, 0.0)
                 src_base_hp = self.state.get("base_stats", {}).get(src, {}).get("hp", 0.0)
-                if unit_val is not None and src_base_hp > 0:
+                if gain > 0 and src_base_hp > 0:
                     for tgt in targets:
                         if tgt in self.state["hp"]:
                             self.state["hp"][tgt] = min(
-                                self.state["hp"][tgt] + src_base_hp * unit_val / 100.0,
+                                self.state["hp"][tgt] + src_base_hp * gain / 100.0,
                                 self.effective_max_hp(tgt),
                             )
                             self.sync_hp(tgt)
