@@ -120,7 +120,8 @@ python -m runner.sim "<스쿼드>" --profile me --profile-level sync # 동기화
   실측(2026-08-15): 로스터 192종 중 lv 1이 21종인데 그 수가 `synchro_nonempty_slot_count`(171)의
   여집합과 정확히 일치했고, **유저 확인 결과 전원 보유 중**이었다(소대에 안 넣었을 뿐).
   그래서 로스터 전원을 담고 `_unsynced` 플래그만 세운다. 레벨은 정책이 정하므로 이 플래그는
-  계산에 영향이 없다.
+  계산에 영향이 없다. 손으로 Lv 2~20만 올려 둔 소대 밖 니케도 있으므로 판정은
+  `lv < synchro_level`이고, 소대 레벨을 못 받았을 때만 `lv <= 1`로 본다(이슈 #12).
   > 이전 구현이 `lv > 1`을 보유 판정으로 써서 보유 캐릭터 20종이 통째로 빠져 있었다.
   > 같은 실수를 반복하지 않도록 여기 남긴다 — **동기화 소대는 보유와 무관하다.**
 - `name_code` → `resource_id` → 우리 캐릭명: CDN `character_id_map.json` + `nikke_scraped.json`의 `id`.
