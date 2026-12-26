@@ -4792,7 +4792,7 @@ class BuffManager:
             if not ref:
                 continue
             mag_tgt = (
-                self._resolve_target(mag_ab.effect.get("target", "self"), mag_ab.caster)
+                self._resolve_lazy(mag_ab)
                 if mag_ab.target_chars is None else mag_ab.target_chars
             )
             if target not in mag_tgt:
@@ -4824,7 +4824,7 @@ class BuffManager:
             if t >= ab.expires_at:
                 continue
             target_chars = (
-                self._resolve_target(ab.effect.get("target", "self"), ab.caster)
+                self._resolve_lazy(ab)
                 if ab.target_chars is None
                 else ab.target_chars
             )
@@ -4846,7 +4846,7 @@ class BuffManager:
             if t >= ab.expires_at:
                 continue
             target_chars = (
-                self._resolve_target(ab.effect.get("target", "self"), ab.caster)
+                self._resolve_lazy(ab)
                 if ab.target_chars is None
                 else ab.target_chars
             )
@@ -4871,7 +4871,7 @@ class BuffManager:
                     if mag_ab.effect.get("target_effect") != buff_name:
                         continue
                     mag_tgt = (
-                        self._resolve_target(mag_ab.effect.get("target", "self"), mag_ab.caster)
+                        self._resolve_lazy(mag_ab)
                         if mag_ab.target_chars is None
                         else mag_ab.target_chars
                     )
@@ -4889,7 +4889,7 @@ class BuffManager:
             if t >= ab.expires_at:
                 continue
             target_chars = (
-                self._resolve_target(ab.effect.get("target", "self"), ab.caster)
+                self._resolve_lazy(ab)
                 if ab.target_chars is None
                 else ab.target_chars
             )
