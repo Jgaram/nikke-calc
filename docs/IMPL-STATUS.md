@@ -142,7 +142,7 @@ if eff.get("stat") == "새_stat_caster_based_pct":
 |------|------|
 | 현재 체력 증가 (힐) | `hp = min(hp + delta, bm.effective_max_hp(name))` → `sync_hp` |
 | 현재 체력 감소 | `hp = max(hp - delta, 0)` → `sync_hp` |
-| `max_hp_pct` 발동 | `hp += base_hp × val%` (최대치 cap 적용) → `sync_hp` — `_activate()` 후처리에서 자동 처리 |
+| `max_hp_pct` 발동 | `hp += 받는 쪽 base_hp × 이번에 오른 val%` (최대치 cap 적용) → `sync_hp` — `_activate()` 후처리에서 자동 처리. **유지 중 갱신은 더하지 않고**, 중첩이 오르면 오른 만큼만 더한다(공식 공지 2023-01-09, 출처는 `DATA_VERIFY.md` §최대 체력 ▲와 현재 체력). `hp_caster_based_pct`도 같다 |
 | `max_hp_only_pct` 발동 | `hp` 변화 없음 → `sync_hp` (비율만 재계산) — `_activate()` 후처리에서 자동 처리 |
 
 **`bm.effective_max_hp(name)`**: `base_hp × (1 + (max_hp_pct + max_hp_only_pct 버프 합계) / 100)`. 힐 cap 계산에 사용.
