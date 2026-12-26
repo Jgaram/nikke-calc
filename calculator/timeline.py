@@ -4153,7 +4153,7 @@ def _register_instant_handlers(bm, char_states: dict[str, "CharState"], burst_ct
             base_hp = bm.state["base_stats"].get(name, {}).get("hp", 0.0)
             max_hp = bm.effective_max_hp(name)
             heal_base = bm.effective_max_hp(caster) if caster_based else base_hp
-            heal = heal_base * val / 100.0 * bm.heal_received_mult(name, t)
+            heal = heal_base * val / 100.0 * bm.outgoing_heal_mult(caster, t) * bm.heal_received_mult(name, t)
             hp[name] = min(hp.get(name, base_hp) + heal, max_hp)
             bm.sync_hp(name)
             # `heal_source`는 이 회복을 **건** 쪽이다 — 받는 쪽(`name`)과 구분해야
@@ -5168,7 +5168,7 @@ def simulate(
         ls = buffs.get("lifesteal_pct", 0.0)
         if ls <= 0.0:
             return
-        heal = ev.damage * ls / 100.0 * bm.heal_received_mult(ev.caster, t)
+        heal = ev.damage * ls / 100.0 * bm.outgoing_heal_mult(ev.caster, t) * bm.heal_received_mult(ev.caster, t)
         hp = bm.state["hp"]
         bs = base_stats.get(ev.caster, {})
         base_hp = float(bs.get("hp", 0.0))
