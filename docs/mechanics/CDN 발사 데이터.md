@@ -127,7 +127,8 @@ CDN 레코드가 없는 프리뷰 캐릭터와 무기 변경 모드가 쓴다.
 
 - 예외 1명 — **프리바티 : 언카인드 메이드**(SG) 250 → 75, 발당 18(9.7발).
   SG인데 지속 사격으로 탄착군이 좁아지는 유일한 케이스다. 등록(파싱) 뒤로는 `CharState._current_spread()`의
-  일반 경로(`spread_end`·`spread_change_pershot`)로 그대로 돈다
+  일반 경로(`spread_end`·`spread_change_pershot`)로 그대로 돈다. 쏘지 않는 동안에는 MG 예열과 같은
+  방식으로 다시 넓어진다(2026-12-30, DILDORO 2026-11-07 — 1.0초는 근사값)
 - `auto_*` 접두 4개(`auto_start_accuracy_circle_scale` 등)는 비-auto판과 값이 **완전히 같다**.
   오토 조준용 별도 값으로 보이나 현재는 구별할 근거가 없다
 - **`accuracy_change_speed`(MG 150px/s)는 쓰지 않는다** — 예열을 발수 선형으로 잡았기

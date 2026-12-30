@@ -13,6 +13,7 @@
 | **blablalink CDN** | 캐릭터·무기·성장 테이블 원값 (**우리 정본**) | `scraper/cdn_path.py` + `scraper/cdn_fetch.py`. **인증 불필요.** 표 재생성은 `python scraper/cdn_tables.py`(`--check`로 diff만, `--only <표>`로 한 개만) |
 | **nikke-kr.com 공지** | 메커니즘 변경 이력. 라이선스 깨끗한 1차 사료 | `POST .../InformationFeedsSvr/GetFeeds` → `GetContentInfoById`. **헤더 필수**: `x-areaid: na` · `x-source: pc_web` · `x-language: ko` · `x-gameid: 16` · `Content-Type: application/json;charset=utf-8` · `Referer: https://nikke-kr.com/`. 웹 상세 페이지는 `newsdetail.html`이다(`news_detail.html`은 404) |
 | **nikke.top** | 아레나 프레임 단위 타임라인. **채점표로만 쓴다** | SPA다. `/about` 직접 접근은 404 — `/`를 띄우고 모달을 닫은 뒤 링크를 클릭한다. 데이터는 `assets/HomePage-*.js`의 `JSON.parse(...)` 2블록(백틱·홑따옴표 둘 다 있다). 캐릭터별 전용 계산기는 `Cr.getCalculator`의 switch문 |
+| **dildoro.com** | 계산 로직 변경 내역(`CALC_CHANGES`)과 패치노트(`NOTICES`). **사용자가 계산 로직의 기준으로 삼는 곳** — 어긋나면 이쪽을 따른다 | 첫 화면이 부르는 정적 JS 번들에서 두 배열을 읽는다. 엔진은 서버에서 돌아 상수는 문구로만 나온다. **`/api/`는 robots.txt가 막으므로 부르지 않는다** |
 | **nikke-deck.com** | 아레나 버스트 게이지 계산기 | 사이드바 `정보`. `/ko/information` 직접 접근은 홈으로 리다이렉트된다 |
 | **KosMiu / Gatrix 스프레드시트** | 위 둘의 원 데이터 | xlsx export를 받아 `sharedStrings` 파싱 |
 | **NGA 원글** | 측정 방법론의 출발점 | `ngabbs.com/read.php?tid=36406961` |

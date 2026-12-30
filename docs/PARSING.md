@@ -762,7 +762,9 @@ template에 timing 키워드 없으면:
 | `sequential_damage` | 순차 공격 대미지. `[N회 순차 공격]` 블록이 있으면 `stat: "sequential_damage:N"` 형태로 N을 stat에 포함. target은 `"enemies_random"` (N 미명시) 또는 `"enemies_random:N"`. N이 스택/게이지 기반으로 동적인 경우 `stat: "sequential_damage:스택명"` 형태로 기입하고 `scaling_ref`는 사용하지 않는다. |
 | `core_damage` | 코어 명중 대미지. 원문에 `코어 명중` 이 명시된 스킬 딜. condition에 `core_hit`를 함께 적는다 — 코어 없는 적에서는 무발동이고, 코어가 있으면 **확정 코어 명중**(확률 판정 없음)으로 무기 코어 배율 + `core_dmg_pct` 버프가 실린다 |
 
-> **`land_in_full_burst: true`**: `burst_cast` 시전 후 실제 착탄이 풀버스트 진입 뒤인 B3 damage 효과에만 쓰는 예외 필드. 조건과 히트 수는 시전 순간 확정하고, 풀버스트 시작 뒤 버프로 대미지를 계산한다. 일레그 : 붐 앤 쇼크 `13 고스트` 두 분기에 사용한다. 일반 `sequential_damage`에는 적용하지 않는다.
+> **`land_in_full_burst: true`**: `burst_cast` 시전 후 실제 착탄이 풀버스트 진입 뒤인 B3 damage 효과에만 쓰는 예외 필드. 조건과 히트 수는 시전 순간 확정하고, 풀버스트 시작 뒤 버프로 대미지를 계산한다. 일레그 : 붐 앤 쇼크 `13 고스트` 두 분기와 `[1more]` 추가타(퀸(마코토) `페르소나 : 요한나 2`·`3`, 유키코 `페르소나 : 코노하나사쿠야 2` — `event:` 타이밍)에 사용한다. 일반 `sequential_damage`에는 적용하지 않는다.
+>
+> **`cast_delay: 초`**: 시전 뒤 이 시간이 지나야 적중하는 `burst_cast` 효과에 쓴다. `land_in_full_burst`와 달리 **조건·버프·지속시간을 전부 적중 시각에** 본다. 원문에 없는 값이라 근거를 캐릭터 시나리오에 적는다. 이사벨 `소닉 체이서` 1~4(2.4초)가 유일한 보유자다.
 
 > **`hits_parts: true`**: 원문이 대상에 **파츠를 명시**한 damage 효과(`적 전체 (파츠 포함)` 등)에 붙이는 boolean 필드. 이게 붙은 히트만 파츠 판정을 받아 `part_dmg_pct` 버프가 실리며, 파츠 보유 보스(`enemy.has_parts`)일 때만 성립한다. 기본공격에는 붙지 않는다. 신데렐라 : 크리스탈 웨이브 `모드 스왑 2`
 

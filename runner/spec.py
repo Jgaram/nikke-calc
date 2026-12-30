@@ -803,7 +803,10 @@ def burst_stage(name: str) -> str:
     return str(_nikke().get(name, {}).get("burst_stage", ""))
 
 
-WHEN_KEYS = ("same_stage_cd_max", "same_stage_other", "with_member", "without_member",
+# 1버스트 아군이 없으면 스스로 1버스트로 서는 니케(`burst_stage_override:1` + `no_burst1_ally`)
+_FILLS_BURST1 = ("라피 : 레드 후드",)
+
+WHEN_KEYS = ("same_stage_cd_max", "same_stage_other", "same_stage_count_min", "with_member", "without_member",
              "position", "equip_skill_min", "atk_rank")
 # **`apply`가 쓸 수 있는 키는 `control` 하나다.** 버스트도 컨트롤이므로(유저가 아이콘·a·s·d로
 # 직접 누른다 — docs/CONTROL.md §L0) 버스트 패턴이 `control["burst"]["pattern"]`으로 들어오면서
@@ -814,13 +817,15 @@ APPLY_KEYS = ("control",)
 
 
 def _when_ok(name: str, cond: dict, ctx: _RuleCtx) -> bool:
-    """부착 규칙의 적용 조건. 지원하는 키는 `WHEN_KEYS` 일곱. 모르는 키는 조립 시점에 실패한다.
+    """부착 규칙의 적용 조건. 지원하는 키는 `WHEN_KEYS` 여덟. 모르는 키는 조립 시점에 실패한다.
 
     **조합 축** — 스쿼드 명단만 본다.
     `same_stage_cd_max: N` — 같은 버스트 단계에 쿨타임 N초 이하인 **다른 멤버가 있을 때만.**
     마스트 : 로망틱 메이드의 "3의 배수"가 20초 쿨 2버와 함께일 때만 성립하는 걸 표현한다.
     `same_stage_other: true` — 같은 단계에 **다른 멤버가 하나라도 있을 때만.** 자기가 그
     단계의 유일한 멤버면 패턴(특히 "안 씀")을 걸어봐야 의미가 없으므로 아예 떼어낸다.
+    `same_stage_count_min: N` — 자기를 포함해 같은 단계에 **실제로 서는** 멤버가 N명 이상일 때만.
+    1버스트 아군이 없어 1버스트로 서는 라피 : 레드 후드는 3버스트로 세지 않는다(DILDORO 2026-10-14).
     `with_member: [이름...]` — 목록 중 **하나라도 스쿼드에 있을 때만.**
     `without_member: [이름...]` — 목록 중 **아무도 스쿼드에 없을 때만.** 같은 조작을 둘이 나눠
     들면 서로 상쇄될 때 한쪽만 들게 한다(신 : 스위프트 바니 ← 길티 : 마이티 바니 — 모드 토글 홀드).
@@ -845,6 +850,10 @@ def _when_ok(name: str, cond: dict, ctx: _RuleCtx) -> bool:
             )
         elif key == "same_stage_other":
             ok = bool(_same_stage_others(name, members)) == bool(val)
+        elif key == "same_stage_count_min":
+            fills_b1 = not any(burst_stage(m) == "1" for m in members)
+            ok = 1 + sum(1 for m in _same_stage_others(name, members)
+                         if not (fills_b1 and m in _FILLS_BURST1)) >= val
         elif key == "with_member":
             ok = any(m in members for m in val)
         elif key == "without_member":
@@ -904,6 +913,19 @@ def _norm_rule(rule: dict) -> dict:
     return {**rule, "apply": apply}
 
 
+def _is_burst_charge(control: dict | None) -> bool:
+    """이 컨트롤이 버충 톡톡이(충전 창 한정 톡톡이)인가."""
+    ctrl = control or {}
+    return ((ctrl.get("tap_fire") or {}).get("window") == "burst_charge"
+            or any(e.get("mode") == "tap" and e.get("window") == "burst_charge"
+                   for e in (ctrl.get("click") or [])))
+
+
+def _has_own_click(over: dict | None) -> bool:
+    """호출자가 이 니케의 클릭 조작을 직접 적었는가 — `click`과 종전 키는 섞을 수 없어 규칙이 못 얹는다."""
+    return bool({"click", "tap_fire", "hold"} & set((over or {}).get("control") or {}))
+
+
 def resolve_rules(squad: list[dict], overrides: dict[str, dict] | None = None,
                   no_layer: set[str] | None = None) -> list[dict]:
     """조립이 끝난 스쿼드에 **조건부 부착 규칙**을 얹는다 (제자리 수정 후 그대로 반환).
@@ -920,6 +942,8 @@ def resolve_rules(squad: list[dict], overrides: dict[str, dict] | None = None,
     over = overrides or {}
     skip = no_layer or set()
     ctx = _RuleCtx(squad)
+    # 버충 톡톡이는 한 명만 할 수 있다(카메라 한 대). 직접 지정한 담당이 있으면 규칙은 물러난다.
+    carrier = next((c["name"] for c in squad if _is_burst_charge(c.get("control"))), None)
     for c in squad:
         name = c["name"]
         if name in skip:
@@ -928,6 +952,10 @@ def resolve_rules(squad: list[dict], overrides: dict[str, dict] | None = None,
         for _label, rule in _rules_for(name, ctx.names):
             if not _when_ok(name, rule.get("when") or {}, ctx):
                 continue
+            if _is_burst_charge((rule.get("apply") or {}).get("control")):
+                if carrier not in (None, name) or _has_own_click(over.get(name)):
+                    continue
+                carrier = name
             applied = deep_merge(applied, rule.get("apply") or {})
         if not applied:
             continue

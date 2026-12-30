@@ -71,6 +71,16 @@ _ACC_SLOPE_RATIO: float = float(_ACCURACY_DATA.get("_slope_ratio", 0.00908))
 _FALLBACK_SPREAD: float = float(_ACCURACY_DATA.get("_fallback_spread", 10))
 
 DT = 1 / 60  # 시뮬레이션 스텝 (초)
+_FRAME_EPS = 1e-6  # 프레임 경계 비교 여유(초). `t += DT` 누적 오차보다 크고 한 프레임보다 훨씬 작다
+
+
+def _to_frames(sec: float) -> float:
+    """시간을 60fps 프레임으로 올림한 초. 정확히 프레임에 떨어지는 값은 그대로다.
+
+    차지가 게임의 프레임 단위로 완성된다는 규칙이다 — 0.82초와 0.83초는 둘 다 50프레임이라
+    발사 시각이 같다 (DILDORO 2026-10-12).
+    """
+    return math.ceil(sec / DT - 1e-6) * DT
 
 
 # ── 소스별 반올림 (장탄 · 차지 시간) ───────────────────────────────────────
@@ -652,8 +662,12 @@ def _core_hit_prob(spread_px: float, core_px: float) -> float:
     return min(1.0, (r_c / R) ** _MODEL_N)
 
 
+# CDN `spot_explosion_range`가 이 값 이하인 RL은 주변 표적에 폭발을 넣지 않는다 — 로스터 44명 중 둘만 50이다.
+_NO_SPLASH_RANGE = 50.0
+
+
 def _reach_hit(enemy: dict, ht: dict, res: dict, buffs: dict, *, parts_skill: bool,
-               base_atk: float, weapon: dict, expected: bool) -> dict:
+               base_atk: float, weapon: dict, expected: bool, splash: bool = True) -> dict:
     """좌표 off의 다중 타격 — 이 발이 닿는 단계 상한과 표적 하나에 넣을 몫. 파츠 쪽(`reach`·`part_damage`)과
     저지원 쪽(`interrupt_reach`·`interrupt_damage`)을 따로 낸다. `HitEvent`에 그대로 펼쳐 넣는다.
     정본: boss_pattern.py §파츠 다중 타격.
@@ -665,7 +679,7 @@ def _reach_hit(enemy: dict, ht: dict, res: dict, buffs: dict, *, parts_skill: bo
     need_i = enemy.get(INTERRUPT_REACH_KEY, 0)
     if not need_p and not need_i:
         return {}
-    ranges = dict(explosion=ht["is_projectile_explosion"], pierce=ht["is_pierce_damage"],
+    ranges = dict(explosion=ht["is_projectile_explosion"] and splash, pierce=ht["is_pierce_damage"],
                   explosion_range=buffs.get("explosion_range", 0.0),
                   pierce_range=buffs.get("pierce_range", 0.0))
     out: dict = {}
@@ -950,6 +964,9 @@ class CharState:
         self._aim_sched: list[dict] = [_norm_aim_entry(e, self.name) for e in (control.get("aim") or [])]
         # 발사체 폭발 범위(CDN 원값, RL만) — 좌표 모드의 폭발 반지름 기준. 없으면 RL 기본값
         self._explosion_cdn: float | None = _NIKKE.get(self.name, {}).get("spot_explosion_range")
+        # 평타가 주변까지 폭발하는가. RL이라도 CDN 폭발 범위가 50(일반 500)인 신데렐라·홍련 : 흑영은
+        # 맞은 자리에만 들어간다 (DILDORO 2026-10-24). 폭발 대미지 판정(`is_projectile_explosion`)은 그대로다.
+        self._splashes: bool = (self._explosion_cdn or DEFAULT_EXPLOSION_RANGE) > _NO_SPLASH_RANGE
         self.tap_fire: bool = any(e["mode"] == "tap" for e in self._click_sched)
         # 이번 차지에 고른 항목의 값 (차지 시작 시점에 래치 — `_tick_charge()`)
         self._tap_hold: float = 0.0     # 누름 시간 = 사격 전 딜레이 + 차지
@@ -1059,12 +1076,16 @@ class CharState:
         # 유한 엄폐가 탄창 0인 채 끝나면 다음 클립 1회가 채워진 직후 재장전을 끊는다.
         # 0발 상태에서 즉시 취소하면 자동 재장전이 곧바로 다시 걸려 조작이 표현되지 않는다.
         self._reload_cancel_after_clip: bool = False
+        # 지금 도는 재장전 사이클이 탄이 안 들어오는 첫 사이클인가 (`_start_reload`)
+        self._clip_lead: bool = False
         # 명시 시퀀스 — 정책으로 표현 못 하는 조작을 시각으로 직접 적는 통로.
         #   [{"t": 45.0, "action": "cover", "duration": 1.5},
         #    {"t": 60.0, "action": "hold",  "until": 62.5}]
         self._ctrl_seq: list[dict] = sorted(
             control.get("sequence") or [], key=lambda a: float(a.get("t", 0.0)))
         self._ctrl_seq_i: int = 0
+        # 시퀀스가 켜 둔 「버프 만료 직전 홀드」 감시(`hold_for_buff`) — 켜지면 전투 끝까지 본다
+        self._hold_watch: list[dict] = []
 
         # 풀차지 홀딩은 **떼는 시점을 유저가 고르는** 조작이라 `DOWN_Charge`에는 없다 —
         # 차지가 차는 순간 자동으로 나가 버리기 때문이다(유저 확인 2026-08-27).
@@ -1073,7 +1094,7 @@ class CharState:
         # 정책(--hold-ctrl · char_defaults)과 명시 시퀀스 양쪽을 조립 시점에 막는다.
         if self.input_type == "DOWN_Charge" and (
                 any(e["mode"] in ("hold", "hold_judge") for e in self._click_sched)
-                or any(a.get("action") == "hold" for a in self._ctrl_seq)):
+                or any(a.get("action") in ("hold", "hold_for_buff") for a in self._ctrl_seq)):
             raise ValueError(
                 f"{self.name}: DOWN_Charge 무기는 풀차지 홀딩이 안 된다 "
                 f"(차지가 차면 자동 발사). docs/CONTROL.md §홀드")
@@ -1138,6 +1159,8 @@ class CharState:
         seq = self._ctrl_seq
         if self._ctrl_seq_i < len(seq) and t >= float(seq[self._ctrl_seq_i].get("t", 0.0)):
             return "시퀀스", _PRIO_SEQ   # 유저가 시각을 찍은 조작 — 등급 밖의 최우선
+        if any(self._buff_hold_due(w, t, bm) for w in self._hold_watch):
+            return "시퀀스", _PRIO_SEQ   # `hold_for_buff`가 쥘 때 — 카메라가 없으면 쥘 수 없다
         if (self._cover_until_reload or self._cover_until > 0) and not self._cover_all:
             # `cover_all`은 카메라를 잡지 않는다 (버튼 하나로 전원)
             return "엄폐 유지", self._ctrl_open_prio
@@ -1537,7 +1560,8 @@ class CharState:
             self._pause_auto_for_vanish(t, bm)
             return events
         self._vanish_warmup_start_t = -1.0
-        if self.fire_mode == "auto_warmup":
+        warms = self.fire_mode == "auto_warmup" or self._spread_shots_needed > 0
+        if warms:
             self._cool_warmup(t, bm)
         while t >= self.next_fire_time:
             if self.ammo <= 0 and not self._has_infinite_ammo(bm, t):
@@ -1547,7 +1571,7 @@ class CharState:
             events.extend(self._fire(t, bm, enemy, cfg))
             inter = 1.0 / fire_rate
             self.next_fire_time += inter
-            if self.fire_mode == "auto_warmup":
+            if warms:
                 self.last_fire_t = t
                 self._last_inter = inter
             if self.next_fire_time <= t:
@@ -1561,13 +1585,13 @@ class CharState:
         return events
 
     def _pause_auto_for_vanish(self, t: float, bm: BuffManager) -> None:
-        """사라짐 중 자동 사격을 쉬며 MG 예열을 실제 미사격 시간만큼 식힌다."""
-        if self.fire_mode == "auto_warmup":
+        """사라짐 중 자동 사격을 쉬며 예열(MG 연사 · 탄착군)을 실제 미사격 시간만큼 식힌다."""
+        if self.fire_mode == "auto_warmup" or self._spread_shots_needed > 0:
             if self._vanish_warmup_start_t < 0:
                 self._vanish_warmup_start_t = t
                 self._vanish_warmup_base = self.warmup_shots
                 self._vanish_warmup_idle = max(0.0, t - self.last_fire_t - self._last_inter)
-            cool_rate = self.warmup_bullets / self.mech.get("cooldown_time", 1.0)
+            cool_rate = self._warmup_total() / self.mech.get("cooldown_time", 1.0)
             idle = self._vanish_warmup_idle + t - self._vanish_warmup_start_t
             self.warmup_shots = max(0.0, self._vanish_warmup_base - cool_rate * idle)
             # 복귀 프레임의 일반 냉각과 중복 차감하지 않는다.
@@ -1578,7 +1602,14 @@ class CharState:
                 and not self._has_infinite_ammo(bm, t)):
             self._start_reload(t, bm, "재장전 시작(보스 사라짐)")
 
+    def _warmup_total(self) -> float:
+        """완전 예열까지의 발수. 연사 예열이 없는 무기(프리바티 : 언카인드 메이드 SG)는 탄착군 수렴 발수다."""
+        return self.warmup_bullets if self.fire_mode == "auto_warmup" else self._spread_shots_needed
+
     def _cool_warmup(self, t: float, bm: BuffManager):
+        # 탄착군만 예열하는 SG도 같은 규칙으로 식는다 — 쏘지 않으면 다시 넓어진다 (DILDORO 2026-11-07).
+        # CDN에 SG의 냉각 시간이 없어(0) MG와 같은 1.0초로 둔다.
+        #
         # MG 예열은 식는 속도가 있다. 재장전·기절 등으로 사격이 멈춘 구간만큼
         # 시간에 비례해 점진 냉각하고, 정상 연사의 inter-shot 간격은 냉각하지 않는다.
         if self.warmup_shots <= 0.0:
@@ -1592,7 +1623,7 @@ class CharState:
         inter = self._last_inter or 1.0 / max(self._current_fire_rate(bm, t), 0.01)
         if idle <= inter * 1.5:  # 예약된 연사 대기 — 실제 정지가 아님
             return
-        cool_rate = self.warmup_bullets / self.mech.get("cooldown_time", 1.0)
+        cool_rate = self._warmup_total() / self.mech.get("cooldown_time", 1.0)
         self.warmup_shots = max(0.0, self.warmup_shots - cool_rate * idle)
         self.last_fire_t = t  # 다음 프레임 중복 차감 방지
 
@@ -1667,12 +1698,14 @@ class CharState:
                                enemy_def=enemy.get("def", 31784), expected=expected)
 
         part_f = 1.0 if is_part else 0.0
-        if ht["is_pierce_damage"] or ht["is_projectile_explosion"]:
+        splash = ht["is_projectile_explosion"] and self._splashes
+        if ht["is_pierce_damage"] or splash:
             body = calc()
             bev = HitEvent(t=t, caster=self.name, damage=body["damage"], is_crit=body["is_crit"],
                            hit_tag=tag_of(False), aimed=name, **more,
                            **_reach_hit(enemy, {**ht, "is_core": False, "core_prob": None}, body, buffs,
-                                        parts_skill=False, base_atk=self.base_atk, weapon=self.weapon,
+                                        parts_skill=False, splash=self._splashes,
+                                        base_atk=self.base_atk, weapon=self.weapon,
                                         expected=expected))
             r = calc(is_part=is_part, is_intercept=is_intercept,
                      crit_override=None if expected else body["is_crit"])
@@ -1693,7 +1726,8 @@ class CharState:
         """
         ax, ay = self._aim_point(bm, geom)
         R = self._current_spread(buffs) / 2.0
-        grow = self._area_radius(geom, buffs, ht["is_pierce_damage"], ht["is_projectile_explosion"])
+        grow = self._area_radius(geom, buffs, ht["is_pierce_damage"],
+                                 ht["is_projectile_explosion"] and self._splashes)
         tg = geom.targets
 
         def calc(**over) -> dict:
@@ -1878,7 +1912,7 @@ class CharState:
                                    is_crit=res["is_crit"], hit_tag=tag,
                                    **({"skill_name": self._wc_name}
                                       if self._wc_is_skill_damage() else {}),
-                                   **_reach_hit(enemy, ht, res, buffs, parts_skill=False,
+                                   **_reach_hit(enemy, ht, res, buffs, parts_skill=False, splash=self._splashes,
                                                 base_atk=self.base_atk, weapon=self.weapon,
                                                 expected=expected)))
             bm.notify("pellet_hit", t, self.name)
@@ -2077,15 +2111,16 @@ class CharState:
                 # 톡톡이: 누르는 시간이 고정이고, 그중 사격 전 딜레이를 뺀 만큼만 차지된다.
                 # 차지속도 버프로 유효 차지 시간이 그 아래로 내려가면 풀차지 샷이 된다.
                 self._charge_end_t = self._charge_start_t + self._tap_hold
-                if t < self._charge_end_t:
+                if t < self._charge_end_t - _FRAME_EPS:
                     return events
                 is_full = self._tap_charge >= self._effective_charge_time(bm, t)
             else:
                 # 풀차지 도달을 래치한다 — 도달 후 버프가 빠져 유효 차지 시간이 늘어나도
                 # 이미 채운 차지가 풀리지는 않기 때문이다 (홀드 중 특히 중요).
                 if self._charge_full_t < 0:
-                    self._charge_end_t = self._charge_start_t + self._effective_charge_time(bm, t)
-                    if t < self._charge_end_t:
+                    self._charge_end_t = (self._charge_start_t
+                                          + _to_frames(self._effective_charge_time(bm, t)))
+                    if t < self._charge_end_t - _FRAME_EPS:
                         return events
                     self._charge_full_t = t
                 is_full = True
@@ -2117,8 +2152,18 @@ class CharState:
                                 return events
                     self._vanish_charge_hold_until = -1.0
             events.extend(self._charge_fire(t, bm, enemy, cfg, is_full))
+            # 발사 뒤 딜레이가 없으면(누르고 있으면 차는 대로 나가는 `DOWN_Charge` · 딜레이 0초인 무기 변경
+            # 모드) **쏜 프레임에 다음 차지가 시작된다.** 다음 틱까지 미루면 발마다 1프레임을 잃는다
+            # (차지 1초면 1.7% — DILDORO 2026-10-12). 탄이 없으면 종전대로 다음 틱에 재장전으로 간다.
+            if (self._charge_phase == "post_delay" and not self._pending_auto_reload
+                    and self._post_delay_end_t <= t + _FRAME_EPS
+                    and (self.ammo > 0 or self._has_infinite_ammo(bm, t))
+                    and self._effective_charge_time(bm, t) > 0.0
+                    and self.reloading_until <= 0 and self._keeps_weapon(bm)):
+                self._charge_phase = "ready"
+                self._tick_charge(t, bm, enemy, cfg)
 
-        elif self._charge_phase == "post_delay" and t >= self._post_delay_end_t:
+        elif self._charge_phase == "post_delay" and t >= self._post_delay_end_t - _FRAME_EPS:
             if self._pending_auto_reload:
                 self._pending_auto_reload = False
                 self._auto_reload(t, bm)
@@ -2126,6 +2171,13 @@ class CharState:
             return self._tick_charge(t, bm, enemy, cfg)
 
         return events
+
+    def _keeps_weapon(self, bm: BuffManager) -> bool:
+        """방금 쏜 무기로 다음 차지를 이어 가는가 — 이 발로 모드에 들어가거나 모드가 끝나면 아니다."""
+        wc = bm.get_weapon_change(self.name)
+        if not self._in_weapon_change:
+            return wc is None
+        return wc is not None and wc.get("duration_bullets") is None
 
     def _weapon_gauge_lands(self, bm: BuffManager) -> bool:
         """이 무기 사격이 버스트 게이지를 채우는가.
@@ -2294,7 +2346,7 @@ class CharState:
                                    is_crit=res["is_crit"], hit_tag=tag,
                                    **({"skill_name": self._wc_name}
                                       if self._wc_is_skill_damage() else {}),
-                                   **_reach_hit(enemy, ht, res, buffs, parts_skill=False,
+                                   **_reach_hit(enemy, ht, res, buffs, parts_skill=False, splash=self._splashes,
                                                 base_atk=self.base_atk, weapon=self.weapon,
                                                 expected=expected)))
             if hit_count > 1:
@@ -2529,6 +2581,8 @@ class CharState:
         # 변경 무기의 버스트 게이지는 CDN에 없어(연사만 있다) 무기군 기본값으로 떨어진다
         # (weapon_mechanics.json weapon_type_defaults.burst_energy).
         wc_burst_energy = float(_pick("burst_energy", wc_over, wc_eff, wc_mech, default=0.0))
+        # 변경 무기의 탄착군도 CDN에 없다 — 적힌 값이 없으면 **원래 무기 것을 그대로** 쓴다.
+        wc_spread = _pick("spread_start", wc_over, wc_eff)
 
         # 임시 무기 dict 구성 (calc_damage가 weapon["full_charge_mult"] 등을 참조)
         wc_weapon_dict = {
@@ -2561,6 +2615,7 @@ class CharState:
         orig_post_delay        = self.post_fire_delay
         orig_cover_during_delay = self.cover_during_delay
         orig_min_fire_cycle    = self._min_fire_cycle
+        orig_spread            = (self.spread_start, self.spread_end, self._spread_shots_needed)
         orig_ammo              = self.ammo if not was_ready else None
 
         self.weapon              = wc_weapon_dict
@@ -2577,6 +2632,10 @@ class CharState:
         self.post_fire_delay     = wc_post_fire_delay
         self.cover_during_delay  = _pick("cover_during_delay", wc_over, wc_eff,
                                          default=self.cover_during_delay)
+        if wc_spread is not None:
+            self.spread_start = float(wc_spread)
+            self.spread_end = float(_pick("spread_end", wc_over, wc_eff, default=wc_spread))
+            self._spread_shots_needed = 0.0
         # 주기 하한은 `DOWN_Charge`에만 거는데 변경 무기의 발사 입력은 CDN에 없다 — 원래 무기의
         # 하한을 물려주지 않는다.
         self._min_fire_cycle     = 0.0
@@ -2640,6 +2699,7 @@ class CharState:
         self.post_fire_delay     = orig_post_delay
         self.cover_during_delay  = orig_cover_during_delay
         self._min_fire_cycle     = orig_min_fire_cycle
+        self.spread_start, self.spread_end, self._spread_shots_needed = orig_spread
         if orig_ammo is not None and was_ready:
             # ready→charging 전환만 된 경우는 ammo 원복 불필요 (충전 중)
             pass
@@ -2917,7 +2977,41 @@ class CharState:
                 self._hold_until_close_entry = None
                 self._hold_release_t = -1.0 if until is None else float(until)
                 self._ctrl_open_prio = _PRIO_SEQ
+            elif kind == "hold_for_buff":
+                self._hold_watch.append(dict(act, _held=-1.0))
+        for w in self._hold_watch:
+            self._watch_buff_hold(w, t, bm)
         return entered
+
+    def _buff_hold_due(self, w: dict, t: float, bm: BuffManager) -> bool:
+        """`hold_for_buff` 감시 하나가 지금 풀차지를 쥘 때인가. 읽기만 한다."""
+        if (self.fire_mode != "charge" or self._hold_release_t > t or self.reloading_until > 0
+                or self._in_weapon_change):
+            return False
+        end = bm.own_buff_expires_at(self.name, w["buff"], t)
+        if end is None:
+            return bool(w.get("if_absent")) and self._charge_phase == "ready"
+        return end - t <= float(w.get("lead", 2.5)) and w["_held"] != end
+
+    def _watch_buff_hold(self, w: dict, t: float, bm: BuffManager) -> None:
+        """시퀀스 `hold_for_buff` — 본인이 발동한 버프 `buff`가 끝나기 `lead`초 전에 풀차지를 쥔다.
+
+        이미 차고 있던 차지도 그 순간부터 쥔다(떼기 시각만 미룬다). 풀차지 뒤 `hold`초를 채우면 떼고, 늦어도
+        버프가 끝나는 시각에는 뗀다. 만료 하나에 한 번만 쥔다. 버프가 아예 없을 때는 `if_absent`일 때만 쥔다.
+        """
+        if not self._buff_hold_due(w, t, bm):
+            return
+        end = bm.own_buff_expires_at(self.name, w["buff"], t)
+        need = float(w.get("hold", 1.0)) + _CTRL_FRAME
+        charging = self._charge_phase == "charging"
+        release = max((self._charge_start_t if charging else t)
+                      + self._effective_charge_time(bm, t), t) + need
+        if not charging and end is not None:
+            release = max(release, end)
+        w["_held"] = -1.0 if end is None else end
+        self._hold_until_close_entry = None
+        self._hold_release_t = release
+        self._ctrl_open_prio = _PRIO_SEQ
 
     def _apply_cover_policy(self, t: float, bm: BuffManager) -> bool:
         """기본 전략(정책)들의 진입점. 조건이 맞으면 엄폐 구간을 하나 연다. 열었으면 True.
@@ -3201,9 +3295,14 @@ class CharState:
             return one
         full = self._full_ammo(bm, t)
         clips = math.ceil(max(0, full - self.ammo) / self._clip_gain(full, bm, t))
-        return one * max(1, clips)
+        # 빈 탄창이면 탄이 안 들어오는 첫 사이클이 하나 더 있다 (`_clip_lead`)
+        return one * (max(1, clips) + (1 if self.ammo <= 0 else 0))
 
-    def _start_reload(self, t: float, bm: BuffManager, label: str = "재장전 시작"):
+    def _start_reload(self, t: float, bm: BuffManager, label: str = "재장전 시작",
+                      next_clip: bool = False):
+        # 클립 무기가 **탄창을 비운 뒤** 재장전하면 첫 사이클에는 탄이 들어오지 않는다(DILDORO 2026-10-06).
+        # 탄이 남은 채 거는 재장전과 이어지는 클립(`next_clip`)에는 없다.
+        self._clip_lead = not next_clip and self.ammo <= 0 and self._is_clip_reload(bm, t)
         self.reloading_until = t + self._reload_duration(bm, t)
         self._reload_in_weapon_change = bm.get_weapon_change(self.name) is not None
         # 차지 중에 재장전이 걸리면 차지는 무효다. 재장전 후에는 처음부터 다시 차지한다
@@ -3297,6 +3396,9 @@ class CharState:
         # 재장전 완료는 실효 장탄을 다시 재는 두 사건 중 하나다 (GAMEPLAY §무기 메카닉).
         self._wc_ammo_full = None
         full = self._full_ammo(bm, t)
+        if self._clip_lead and self._is_clip_reload(bm, t):
+            self._start_reload(t, bm, "클립 재장전", next_clip=True)
+            return
         if self._is_clip_reload(bm, t):
             self.ammo = min(full, self.ammo + self._clip_gain(full, bm, t))
             if self.ammo < full:
@@ -3306,7 +3408,7 @@ class CharState:
                     self._cancel_reload(t, bm, "재장전 취소(엄폐 해제)")
                     self.next_fire_time = max(self.next_fire_time, t)
                     return
-                self._start_reload(t, bm, "클립 재장전")
+                self._start_reload(t, bm, "클립 재장전", next_clip=True)
                 return
         else:
             self.ammo = full
@@ -3334,6 +3436,13 @@ class CharState:
 
 
 # ── BurstController ───────────────────────────────────────────────────────
+
+# `"last"` 버스트 패턴의 마지막 차례 예측 — 다음 풀버스트가 이만큼은 돌고 끝나야 「마지막이 아니다」.
+# 종료 0.5초 전에 서는 풀버스트까지 세면 아낀 버스트가 버프 구간 없이 나간다(우리 값 · 세 편성 비교).
+_LAST_TURN_MARGIN = 3.0
+# 아직 풀버스트가 한 번도 없을 때 쓰는 간격 — 풀버스트 10초 + 충전·쿨 대기
+_LAST_TURN_FIRST_GAP = 13.0
+
 
 class BurstController:
     """
@@ -3376,7 +3485,13 @@ class BurstController:
         # 쿨이면 여전히 나가고(막히지 않는다), 대신 쓸 사람이 준비돼 있으면 그쪽이 먼저 나간다.
         # 예: 마스트 : 로망틱 메이드 `every:3` + B2 20초 동료 → 3의 배수 사이클에만 실제 사용.
         # `burst_sequence`(명시 순서)를 준 경우에는 그쪽이 전부 결정하므로 무시된다.
+        # `"last"`는 예외다 — 전투의 마지막 차례 한 번만 쓰고 그 전에는 후보에서 빠진다(`_hold_for_last`).
         self._burst_pattern: dict = config.get("burst_pattern") or {}
+        for _n, _p in self._burst_pattern.items():
+            if isinstance(_p, str) and _p != "last" and not _p.startswith("every:"):
+                raise ValueError(f"burst_pattern[{_n}]: 모르는 패턴 {_p!r} — every:N · last · 사이클 목록")
+        self._last_turn: bool = False
+        self._duration: float = float(config.get("duration", 180.0))
 
         # **딜레이 버스트** — 차례가 온 뒤 유저가 몇 초 뒤에 버튼을 누르나. 정본:
         # docs/CONTROL.md §L0. `{이름: 초}`이고 기본은 0(즉시)이라 안 주면 종전과 같다.
@@ -3796,16 +3911,46 @@ class BurstController:
 
         빈 목록(`[]`)은 "어느 사이클도 차례가 아니다" = 항상 등급 2다. 패턴 없음(`None`)과
         구분해야 하므로 falsy 검사를 쓰지 않는다.
+
+        `"last"`(마지막에 한 번)는 전투의 마지막 차례에만 0이다. 그 전에는 등급이 아니라
+        `_hold_for_last()`가 **후보에서 뺀다** — 앞사람이 쿨이어도 대신 나가지 않고 아낀다.
         """
         pat = self._burst_pattern.get(name)
         if pat is None:
             return 1
-        if isinstance(pat, str) and pat.startswith("every:"):
+        if pat == "last":
+            due = self._last_turn
+        elif isinstance(pat, str) and pat.startswith("every:"):
             n = int(pat.split(":", 1)[1])
             due = n > 0 and cycle % n == 0
         else:
             due = cycle in set(pat)
         return 0 if due else 2
+
+    def _is_last_turn(self, t: float) -> bool:
+        """이번이 전투의 마지막 버스트 사이클인가 — `"last"` 패턴이 쓰는 예측.
+
+        풀버스트 시작 간격은 매번 조금씩 달라서 **놓치는 쪽이 비싸다**(전투 내내 0회). 관측한 간격 중
+        직전 것과 이번 것의 긴 쪽에 `_LAST_TURN_MARGIN`초를 더해도 다음 풀버스트가 전투 안에 못 서면 마지막이다.
+        """
+        cycle = self._burst_count + 1
+        if self._max_burst_count is not None and cycle >= self._max_burst_count:
+            return True
+        if self._last_fb_start_t < 0.0:
+            gap = _LAST_TURN_FIRST_GAP
+        else:
+            gap = t - self._last_fb_start_t
+            if self._obs_next_fb > 0.0:
+                gap = max(gap, self._obs_next_fb - self._last_fb_start_t)
+        return t + gap + _LAST_TURN_MARGIN > self._duration
+
+    def _hold_for_last(self, candidates: list[str], bm: BuffManager) -> list[str]:
+        """`"last"` 패턴인 니케를 마지막 차례 전까지 후보에서 뺀다. 대신 쓸 동료가 없으면(없거나 전원
+        전투불능) 빼지 않는다 — 아끼느라 풀버스트가 멎으면 안 된다."""
+        rest = [n for n in candidates if self._burst_pattern.get(n) != "last"]
+        if len(rest) == len(candidates) or not any(not bm.is_down(n) for n in rest):
+            return candidates
+        return rest
 
     def _try_use_stage(
         self, stage: str, t: float, bm: BuffManager, state: dict
@@ -3823,6 +3968,10 @@ class BurstController:
             candidates = self._automatic_candidates(stage)
             if self._burst_pattern:
                 cycle = self._burst_count + 1   # 1-based — 유저가 세는 "N번째 버스트"
+                if any(self._burst_pattern.get(n) == "last" for n in candidates):
+                    self._last_turn = self._is_last_turn(t)
+                    if not self._last_turn:
+                        candidates = self._hold_for_last(candidates, bm)
                 candidates = sorted(candidates, key=lambda n: self._pattern_rank(n, cycle))
         # 쿨 대기 플래그는 매번 새로 판정한다 (아래 대기 분기에서만 다시 세운다)
         self._cd_wait_candidates = None
@@ -4911,7 +5060,8 @@ def simulate(
         timings = eff.get("trigger", {}).get("timing", [])
         target_field = eff.get("target", "")
         is_burst3 = str(_NIKKE.get(caster, {}).get("burst_stage", "")) == "3"
-        if stat == "bonus_damage" and "burst_cast" in timings and is_burst3:
+        if (stat == "bonus_damage" and "burst_cast" in timings and is_burst3
+                and not eff.get("cast_delay")):   # 늦게 적중하는 버스트는 이미 풀버스트 안이다
             # same_target:X → 짝이 되는 sequential 효과의 hit_count만큼 반복 발동
             hit_count = 1
             if isinstance(target_field, str) and target_field.startswith("same_target:"):
@@ -4933,15 +5083,21 @@ def simulate(
         # 일레그 : 붐 앤 쇼크처럼 발동 조건은 시전 순간 확정되지만 투사체가
         # 풀버스트 진입 뒤 착탄하는 효과만 opt-in한다. 게이지 소비 등 다른
         # burst_cast 효과는 그대로 시전 시각에 실행된다.
-        if (eff.get("land_in_full_burst") and "burst_cast" in timings
-                and is_burst3 and not eff.get("_landing_resolved")):
+        # 버스트가 부른 이벤트(`event:1more`·`event:추격`)에 따라붙는 추가 대미지도 같은 자리에 온다
+        # (퀸(마코토)·유키코 — DILDORO 2026-11-14).
+        if (eff.get("land_in_full_burst") and is_burst3 and not eff.get("_landing_resolved")
+                and ("burst_cast" in timings
+                     or (not bm.state.get("full_burst")
+                         and any(x.startswith("event:") for x in timings)))):
             parts = stat.split(":")
             if len(parts) > 1 and parts[1].lstrip("-").isdigit():
                 hit_count = int(parts[1])
             else:
                 hit_count = int(bm.ref_count(caster, parts[1]) or 0) if len(parts) > 1 else 1
+            # 이벤트로 걸린 딜은 그 이벤트를 낸 버프까지 이미 실행된 뒤라 뺄 버프가 없다
             pending_eff = dict(eff, _landing_resolved=True, _latched_hit_count=hit_count,
-                               _exclude_buffs=_later_burst_cast_buffs(bm, caster, eff))
+                               _exclude_buffs=(_later_burst_cast_buffs(bm, caster, eff)
+                                               if "burst_cast" in timings else frozenset()))
             burst_ctrl._pending_landing_dmg.append((caster, pending_eff))
             return
 

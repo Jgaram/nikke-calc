@@ -6243,6 +6243,7 @@
       },
       "target": "all_enemies",
       "stat": "burst_damage",
+      "cast_delay": 2.4,
       "values": {
         "1": 93.65,
         "2": 99.9,
@@ -6270,6 +6271,7 @@
       },
       "target": "all_enemies",
       "stat": "received_dmg_pct",
+      "cast_delay": 2.4,
       "polarity": "harmful",
       "max_stack": 1,
       "values": {
@@ -6300,6 +6302,7 @@
       },
       "target": "all_enemies",
       "stat": "bonus_damage",
+      "cast_delay": 2.4,
       "values": {
         "1": 187.31,
         "2": 199.8,
@@ -6327,6 +6330,7 @@
       },
       "target": "all_enemies",
       "stat": "bonus_damage",
+      "cast_delay": 2.4,
       "values": {
         "1": 218.53,
         "2": 233.1,
@@ -23293,6 +23297,7 @@
       },
       "target": "all_enemies",
       "stat": "split_damage",
+      "land_in_full_burst": true,
       "values": {
         "1": 324.39,
         "2": 349.34,
@@ -23318,6 +23323,7 @@
       },
       "target": "all_enemies",
       "stat": "split_damage",
+      "land_in_full_burst": true,
       "values": {
         "1": 324.39,
         "2": 349.34,
@@ -23651,6 +23657,7 @@
       },
       "target": "all_enemies",
       "stat": "split_damage",
+      "land_in_full_burst": true,
       "values": {
         "1": 236.54,
         "2": 254.74,

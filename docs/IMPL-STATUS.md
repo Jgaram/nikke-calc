@@ -477,7 +477,7 @@ buff를 **조건을 만족하는 아군 수만큼 중첩으로** 건다 — 원�
 | `buff_stack_add` | `_dispatch_instant()` | ✅ | 스택 +N과 함께 **대상 버프의 지속시간도 갱신**한다(유저 확정: 일반 동작 — 원문 `[스택명 : ...] [N 중첩] [M초 유지]`는 버프를 다시 붙이는 문장이다). `duration: -1`(영구, `expires_at == inf`)은 갱신 대상 아님. 스택이 증가하면 `stack_reach:버프명:N`도 notify한다(`_activate()`와 동일). notify는 `_active` 순회가 끝난 뒤 emit — 순회 중 emit하면 재진입으로 리스트가 바뀐다 |
 | `buff_stack_remove` | `_dispatch_instant()` | ✅ | |
 | `buff_stack_init` | `_dispatch_instant()` | ✅ | `target_effect` 버프가 없을 때만 N 스택으로 초기 생성. `_effects`에서 버프 정의 조회 후 `ActiveBuff` 직접 생성 |
-| `debuff_stack_add` | `_dispatch_instant()` | ✅ | |
+| `debuff_stack_add` | `_dispatch_instant()` | ✅ | 대상이 지속 대미지면 그 자리에서 1틱을 넣고 다음 틱을 거기서 다시 센다(DILDORO 2026-11-14 — 미하라 : 본딩 체인) |
 | `debuff_stack_remove` | `_dispatch_instant()` | ✅ | |
 | `remove_named_buff` | `_dispatch_instant()` | ✅ | `target_effect` 필수. 기본은 이름이 같은 버프를 **대상·시전자와 무관하게 전부** 지운다. **`remove_scope: "target"`이면 `target`으로 풀린 캐릭터에게서만** 지운다(2026-09-18 구현) — 여럿에게 걸린 인스턴스는 그 캐릭터만 `target_chars`에서 빠지고, 남은 대상이 0명일 때 인스턴스가 사라지며 그때만 `event:state_end:`가 나간다(`debuff_cleanse`와 같은 모양). 같은 이름의 상태를 캐릭터마다 따로 드는 경우에 필요하다 — 전역 제거로는 짝의 모드까지 지워 동기화가 끊긴다(길티 : 마이티 바니 · 신 : 스위프트 바니 `바니 모드` 해제 8항목). **다른 캐릭터와 효과 이름만 겹칠 때도 쓴다** — 퀸(마코토) `철・권・제・재! 해제 2`가 전역 제거면 같은 스쿼드 아이기스의 영구 `라쿠카쟈`까지 지웠다(유저 결정 2026-09-24) |
 | `debuff_cleanse` | `_dispatch_instant()` | ✅ | 대상의 `polarity: harmful` 버프를 제거한다(`harmful_irremovable`은 못 지운다). **개수는 대상 니케 1인당이다** — 원문 `[해로운 효과 해제 N개]`의 N을 `fixed_value`(레벨별이면 `values`)에 싣고 그만큼만 지운다(2026-09-15 유저 확정. 종전에는 개수를 무시하고 전부 지웠고, 보유자가 0명이라 드러나지 않았다). 보스 디버프가 니케마다 따로 붙으므로 「1개」를 스쿼드 전체 1개로 읽으면 5인 스쿼드에서 한 명만 풀린다. 제거 우선순위는 원문에 없어 **부여가 이른 것부터**(`_active` 배열 순서)로 정했다 — `docs/scenarios/미카 _ 스노우 버디.md §해석 선언`. **한 버프가 여러 니케에게 걸려 있으면 해제 대상만 `target_chars`에서 빼고**, 남은 대상이 없을 때 버프가 사라진다(통째로 지우면 대상이 아닌 아군의 디버프까지 풀린다). N을 안 적은 항목은 종전대로 전부 지운다. 보스 지속 피해는 `timeline._boss_dots`가 매 프레임 활성 버프를 다시 읽어 남은 틱을 버린다. 미카 : 스노우 버디 `설온제` · 코코아 `프로 종이접기 2`·`프로 메이드장` · 크러스트 `든든한 요리 2`·`든든한 요리 3` · 소라 `품 안의 비밀 2` · 클레어 `R+G+B 2` |
@@ -659,6 +659,8 @@ buff를 **조건을 만족하는 아군 수만큼 중첩으로** 건다 — 원�
 **전투불능 아군은 모든 아군 대상에서 빠진다**(`_resolve_target()` 래퍼). 순위로 N명을 고르는 대상
 (`allies_top_atk:` 등)은 거르고 나서 자르므로 산 사람으로 N명이 찬다(`_alive()`). 전투불능은 보스
 공격 패턴이 있을 때만 생기므로 패턴이 없으면 결과가 종전과 같다.
+
+재발동은 대상을 다시 고른다(`_reselect_lazy_targets()`) — 이전 대상 몫은 `superseded` 인스턴스로 떼어 남은 시간만 이어 가고, 겹치는 수령자는 `_strip_recipients()`가 걷어낸다. 정렬 스탯은 켜져 있는 조건부 버프만 센다(`_holds_now()`).
 
 lazy resolve: 버프 반영 스탯 기준 정렬 필요 target → `_activate()` 아닌 `get_buffs()` 시점에 resolve → `_LAZY_RESOLVE_PREFIXES`에 등록 필요.
 
