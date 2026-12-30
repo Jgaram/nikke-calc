@@ -770,6 +770,7 @@ def check_version(v: Version, nikke: dict, lex, char_effects: list[dict] | None 
         prev: Block | None = None
         last_value: Block | None = None
         own: set[str] = set()          # 마지막 값 블록 바로 뒤에 붙은 부속 블록 종류
+        tag_owns = False               # 지금 태그 블록이 자기 부속 블록을 갖기 시작했는가
         for b, lead in zip(cl.blocks, block_targets(cl, raw=True)):
             # 「적 전체에게(파츠 포함)」 — 대상 문구의 꼬리도 부속 블록이다. 파츠 대미지 ▲가 실리는 히트는
             # `hits_parts`가 붙은 것뿐이라 빠지면 조용히 본체만 때린다(레이븐 `템페스트`, 2026-09-10 보강)
@@ -783,8 +784,13 @@ def check_version(v: Version, nikke: dict, lex, char_effects: list[dict] | None 
                 owner = None
                 if prev is not None and prev.kind == "value":
                     owner = prev
+                elif prev is not None and prev.kind == "tag" and b.mod[0] in own:
+                    # 값 블록이 이미 가진 종류가 태그 뒤에 또 나오면 태그의 것이고, **이어지는 부속 블록도**
+                    # 태그의 것이다 — 도로시 : 갓데스 `[최대 체력 N%▲] [지속] [… 우월 코드 대미지 적용] [지속]
+                    # [해제 불가]`의 `[해제 불가]`는 최대 체력이 아니라 우월 코드의 것이다
+                    tag_owns = True
                 elif prev is not None and prev.kind == "tag" and last_value is not None \
-                        and b.mod[0] not in own \
+                        and not tag_owns \
                         and all(ln.eff.get("type") == "buff" for ln in last_value.links):
                     # 속성형 블록 뒤의 유지·해제 블록은 clause 전체 것이다(`PARSING.md` Step 4 —
                     # 나유타 `[기억 흡수 : 명중률 N%▲] [30중첩] [중첩량 증감 효과 면역] [지속] [해제 불가]`).
@@ -803,7 +809,7 @@ def check_version(v: Version, nikke: dict, lex, char_effects: list[dict] | None 
                 if owner is not None and owner is prev:
                     own.add(b.mod[0])
                 continue
-            prev = b
+            prev, tag_owns = b, False
             if b.kind != "value":
                 continue
             last_value, own = b, set()
@@ -1230,6 +1236,7 @@ DORMANT_ON_DEFAULT: dict[str, str] = {
     "allies_down_top_atk_excl": "전투불능 아군 (`--boss`)",
     "allies_down_class_random": "전투불능 아군 (`--boss`)",
     "not_self_cover_alive": "엄폐물 파괴 (`--boss`)",
+    "allies_broken_cover": "엄폐물 파괴 (`--boss`)",
     "allies_broken_cover_random": "엄폐물 파괴 (`--boss`)",
     "enemy_death": "적 처치 — 쫄몹 패턴 (`--boss`)",
     "target_is_add": "쫄몹 (`--boss`)",

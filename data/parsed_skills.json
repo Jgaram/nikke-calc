@@ -49782,5 +49782,215 @@
       "stat": "remove_named_buff",
       "target_effect": "진저 브래드 쿠키"
     }
+  ],
+  "도로시 : 갓데스": [
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "강림",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "accuracy_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "10": 22.37
+      },
+      "duration": -1
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "강림 2",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "atk_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "10": 30.0
+      },
+      "duration": -1
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "강림 3",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "max_hp_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "10": 30.0
+      },
+      "duration": -1
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "강림 4",
+      "trigger": {
+        "timing": [
+          "battle_start"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "element_code_override",
+      "target_code": "풍압",
+      "polarity": "beneficial_irremovable",
+      "duration": -1,
+      "note": "풍압 코드 적에게 우월 코드 대미지 적용"
+    },
+    {
+      "source": "스킬1",
+      "type": "buff",
+      "name": "강림 5",
+      "trigger": {
+        "timing": [
+          "passive"
+        ],
+        "condition": [
+          "self_state:확장 무장 전개"
+        ]
+      },
+      "target": "all_allies",
+      "stat": "atk_caster_based_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "10": 80.0
+      },
+      "duration": -1,
+      "note": "「자신이 [상태] 상태일 때 한하여 … [지속]」 — passive + 런타임 조건(클레이 `WAKE UP! 2` 선례). 담체는 스킬3 `확장 무장 전개`이고 꺼지면 함께 꺼진다"
+    },
+    {
+      "source": "스킬2",
+      "type": "buff",
+      "name": "승전",
+      "trigger": {
+        "timing": [
+          "every:10s"
+        ],
+        "condition": []
+      },
+      "target": "all_allies",
+      "stat": "heal_overcharge_store",
+      "polarity": "beneficial",
+      "max_stack": 4,
+      "values": {
+        "10": 25.0
+      },
+      "duration": -1
+    },
+    {
+      "source": "스킬2",
+      "type": "instant",
+      "name": "승전 2",
+      "trigger": {
+        "timing": [
+          "every:10s"
+        ],
+        "condition": []
+      },
+      "target": "all_allies",
+      "stat": "heal_hp_pct",
+      "values": {
+        "10": 3.85
+      },
+      "duration": 5.0,
+      "tick_interval": 1.0,
+      "scaling": "max_hp"
+    },
+    {
+      "source": "스킬2",
+      "type": "instant",
+      "name": "승전 3",
+      "trigger": {
+        "timing": [
+          "every:20s"
+        ],
+        "condition": []
+      },
+      "target": "allies_broken_cover",
+      "stat": "cover_revive",
+      "values": {
+        "10": 100.0
+      }
+    },
+    {
+      "source": "스킬3",
+      "type": "buff",
+      "name": "확장 무장 전개",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "self",
+      "stat": "atk_dmg_pct",
+      "polarity": "beneficial_irremovable",
+      "max_stack": 1,
+      "values": {
+        "10": 40.0
+      },
+      "duration": 10.0,
+      "note": "기능 「확장 무장 전개」의 효과 1이자 상태 담체. 기능 자체에는 지속시간 표기가 없어 효과 1의 10초를 상태 지속으로 본다(유저 결정 2026-12-30) — `강림 5`가 이 상태에 걸린다"
+    },
+    {
+      "source": "스킬3",
+      "type": "damage",
+      "name": "확장 무장 전개 2",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "enemies_random:1",
+      "stat": "damage",
+      "values": {
+        "10": 243.0
+      },
+      "tick_interval": 1.0,
+      "duration": 5.0,
+      "note": "「1초마다 … [5회 공격]」을 1초마다 1타씩 총 5회(5초)로 본다(유저 결정 2026-12-30, 프리뷰 미확정). 대안은 1초마다 5타 × 확장 무장 전개 10초(`damage:5` + `duration: 10`). 첫 타는 발동 +1초(type 2) — 밀크 : 블루밍 바니 `성질 내기 2`(「2초 마다」) 선례, 인게임 미확인"
+    },
+    {
+      "source": "스킬3",
+      "type": "buff",
+      "name": "복낙원",
+      "trigger": {
+        "timing": [
+          "burst_cast"
+        ],
+        "condition": []
+      },
+      "target": "all_allies",
+      "stat": "atk_dmg_pct",
+      "polarity": "beneficial",
+      "max_stack": 1,
+      "values": {
+        "10": 50.0
+      },
+      "duration": 15.0
+    }
   ]
 }

@@ -205,7 +205,7 @@ template에 timing 키워드 없으면:
 | `최대 N개` | 중첩 상태(`[상태명 : …] [최대 N개]`)면 직전 효과의 `max_stack`. 게이지(`[… N 충전] [최대 N개]`)면 §7-16 `gauge_max`다 (브래디 : 산타 슈톨렌 `선물`·`진저 브래드 쿠키` ↔ 미하라 : 본딩 체인 `포획 사슬`) |
 | `N중첩` | 해당 clause 직전 효과 항목의 `max_stack`으로 기록. **직전 항목이 `dot_damage`면 `"scaling": "stack_count"`도 함께 적는다** — `[N 중첩]` DoT는 인스턴스가 병존하므로(`GAMEPLAY.md` §버프 스택) 틱 대미지가 중첩만큼 곱해져야 하는데, 엔진은 그 표시가 있을 때만 곱한다(`timeline.py`). 빠뜨리면 중첩은 쌓이는데 대미지는 1중첩에 머물며 로그에도 흔적이 없다 (레이븐 `쇼크웨이브`가 그랬다 — 총딜 −208%). `runner/doclint.py` 검사 J가 강제한다 |
 | `N회 순차 공격` | 해당 clause 직전 효과 항목의 `stat`을 `"sequential_damage:N"` 형태로 갱신 |
-| `N회 연속 공격` | 해당 clause 직전 damage 항목의 `stat`에 `:N` suffix(1트리거당 N회 — 아래 `N회 발동`과 같은 표기). **`sequential_damage`가 아니다** — 「순차 공격」은 무작위 적들에게 나눠 때리는 문형이고, 「연속 공격」은 앞 대상 표기(「조준선에 가장 가까운 적 1기에게」 등)를 그대로 N번 때린다 (키리 : 블라인드 루돌프 `제가 길을 밝힐게요! 4` → `damage:10`) |
+| `N회 연속 공격` | 해당 clause 직전 damage 항목의 `stat`에 `:N` suffix(1트리거당 N회 — 아래 `N회 발동`과 같은 표기). **`sequential_damage`가 아니다** — 「순차 공격」은 무작위 적들에게 나눠 때리는 문형이고, 「연속 공격」은 앞 대상 표기(「조준선에 가장 가까운 적 1기에게」 등)를 그대로 N번 때린다 (키리 : 블라인드 루돌프 `제가 길을 밝힐게요! 4` → `damage:10`). 수식어 없는 `[5회 공격]`(도로시 : 갓데스)은 이 행이 아니다 — `PARSING-CHARS.md` |
 | `[게이지명/스택명] 갯수만큼 공격` / `[게이지명/스택명] 수만큼 공격` | "순차 공격" 문구 없이 게이지/스택 수에 비례한 공격 횟수. 직전 damage 항목에 `"scaling": "stack_count"`, `"scaling_ref": "게이지명/스택명"` 추가. target은 `"enemies_random"` (무작위 배분) 또는 원문 그대로. |
 | `N회 발동` | 해당 clause 직전 효과 항목이 damage type이면 stat을 `"stat_base:N"` 형태로 갱신 (예: `bonus_damage` → `bonus_damage:5`). damage 외 type이면 `max_trigger`로 기록 |
 | `전투 중 N회 발동` | 해당 clause 직전 효과 항목의 `max_trigger`로 기록 |
@@ -575,6 +575,7 @@ template에 timing 키워드 없으면:
 | `동일 적 대상에게` | `"same_target"` — 연계 대상이 명시된 경우 `"same_target:[name]"` 형태로 기입. `[name]`은 연계 damage 항목의 `name` 값. calculator는 해당 항목이 명중한 대상마다 이 효과를 1회 적용한다. |
 | `대상과 주변의 적 N기에게` | `"target_and_nearby:N"` |
 | `자신의 엄폐물에게` | `"self_cover"` |
+| `엄폐물이 파괴된 아군 전체에게` | `"allies_broken_cover"` — 아래 `allies_broken_cover_random:N`과 같은 필터에 인원 제한만 없다(시전자 포함, 0기면 무발동). 도로시 : 갓데스 `승전 3` |
 | `엄폐물이 파괴된 아군 무작위 N기에게` | `"allies_broken_cover_random:N"` — 부서진 엄폐물 보유자만 후보. **시전자를 빼지 않는다**(빼는 `allies_random:N`과 다른 키). 후보가 0기면 무발동 |
 | `자신보다 최종 방어력이 낮은 아군 전체에게` | `"allies_below_def"` |
 | `기본 버스트 단계가 Step 3인 아군 전체에게` | `"allies_burst3"` |

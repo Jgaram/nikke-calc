@@ -5327,6 +5327,9 @@ class BuffManager:
         # 지금 부서져 있는가가 곧 부여 시점 판정이라 지연 resolve 대상이 아니다.
         # 엄폐물은 보스 공격 패턴에만 부서지므로 기본 경로에서는 늘 0기 = 무발동이다.
         # 비스킷 `산책 훈련` (`cover_revive`의 대상)
+        # "엄폐물이 파괴된 아군 전체" — 같은 필터에 인원 제한만 없다 (도로시 : 갓데스 `승전 3`)
+        if target == "allies_broken_cover":
+            return [x for x in self._alive() if not self.cover_alive(x)]
         if target.startswith("allies_broken_cover_random:"):
             n = int(target.split(":")[1])
             pool = [x for x in self._alive() if not self.cover_alive(x)]
