@@ -278,7 +278,7 @@ python calculator/damage.py
 
 | stat (parsed_skills) | buffs 키 | DealForm | 구현 상태 | 비고 |
 |---|---|---|---|---|
-| `atk_pct` | `atk_pct` | ② | ✅ | |
+| `atk_pct` | `atk_pct` | ② | ✅ | **적에게 걸린 공격력 ▼는 싣지 않는다** — 적 공격력은 보스 → 니케 피해의 몫이라 딜 기여 0 (노아 `때려볼래? 2` · 프리바티 `타겟 지정` 등) |
 | `hp_caster_based_pct` | — | — | ✅ | 최대+현재 체력 동반 증가 (시전자 base_hp × val%). `effective_max_hp()`에 flat 합산. 만료 시 현재 체력 캡 |
 | `hp_only_caster_based_pct` | — | — | ✅ | 최대 체력만 증가, 현재 체력 유지 (시전자 base_hp × val%). `effective_max_hp()`에 flat 합산. 만료 시 현재 체력 캡 · 렐릭 베젤 큐브 `바디 바이탈 업 HC`(풀 버스트 시작마다 1중첩·3중첩·영구, `scraper/cdn_tables.py` `CUBE_TRIGGERED_BUFF`) — 직접 조회 stat이라 `_DIRECT_READ_STATS`에 올라 있다 |
 | `def_caster_based_pct` | `def_caster_based_pct` / `enemy_def_down_flat` | — / ② | ⚠️/✅ | **아군 대상**은 buffs에 집계되나 DPS 계산 미사용(⚠️ — `_effective_def()`의 `allies_below_def` 판정에만 쓴다). **적 대상**(마스트 `해풍`)은 `get_buffs`·`_plan_step`에서 `enemy_def_down_flat`으로 라우팅되어 factor②에서 **정액** 감소로 적용(✅, 2026-09-22). 감소량 = **시전자 기본**(버프 제외) 방어력 × N%이며 (`_caster_based_def_flat()` — 아군판 `_effective_def()`와 같은 환산), `_get_value()`가 중첩까지 곱한 뒤의 값이다. 비율판과 더하는 자리가 다르다: `eff_def = max(적방어력 × (1 + enemy_def_down_pct%) + enemy_def_down_flat, 0)` |
