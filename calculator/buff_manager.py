@@ -4588,6 +4588,10 @@ class BuffManager:
         elif buff_key == "split_dmg_pct":
             if not applies_to_caster:
                 return None
+        elif buff_key == "atk_pct":
+            # 적에게 걸린 「공격력 ▼」는 쏘는 니케의 ②에 섞지 않는다 (get_buffs와 같은 규칙)
+            if not applies_to_caster:
+                return None
         elif not (applies_to_caster or applies_to_target):
             return None
 
@@ -4740,6 +4744,10 @@ class BuffManager:
                 if not applies_to_target:
                     continue
             elif buff_key == "split_dmg_pct":
+                if not applies_to_caster:
+                    continue
+            elif buff_key == "atk_pct":
+                # 적에게 걸린 「공격력 ▼」는 보스 → 니케 피해의 몫이다. 쏘는 니케의 공격력(②)을 깎지 않는다
                 if not applies_to_caster:
                     continue
             elif not (applies_to_caster or applies_to_target):
